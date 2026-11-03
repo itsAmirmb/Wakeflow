@@ -17,6 +17,7 @@ class BlockStatusStyle {
 
   static BlockStatusStyle of(BuildContext context, BlockStatus status) {
     final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     switch (status) {
       case BlockStatus.pending:
         return BlockStatusStyle(
@@ -31,14 +32,16 @@ class BlockStatusStyle {
           label: 'Active',
         );
       case BlockStatus.paused:
-        return const BlockStatusStyle(
-          color: Colors.amber,
+        return BlockStatusStyle(
+          // Plain amber/green are ~1.5:1 on a light surface; use darker
+          // shades there and keep the bright ones for dark mode.
+          color: dark ? Colors.amber.shade300 : Colors.amber.shade900,
           icon: Icons.pause_circle_filled,
           label: 'Paused',
         );
       case BlockStatus.completed:
-        return const BlockStatusStyle(
-          color: Colors.green,
+        return BlockStatusStyle(
+          color: dark ? Colors.green.shade300 : Colors.green.shade800,
           icon: Icons.check_circle,
           label: 'Completed',
         );

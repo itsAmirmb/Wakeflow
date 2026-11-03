@@ -1045,14 +1045,20 @@ class _DayCompletePanel extends StatelessWidget {
         color: Theme.of(context).colorScheme.surfaceContainerHigh,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      child: const Column(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('🎉', style: TextStyle(fontSize: 32)),
-          SizedBox(height: 8),
+          Icon(
+            Icons.celebration_outlined,
+            size: 36,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(height: 8),
           Text(
             'Day complete',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
         ],
       ),
