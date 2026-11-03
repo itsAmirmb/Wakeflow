@@ -42,7 +42,10 @@ class BreakState {
     );
     if (index <= 0) return null;
     final next = blocks[index];
-    final previous = blocks[index - 1];
+    // Blocks logged by hand never start a break; look past them.
+    final before = blocks.sublist(0, index).where((b) => !b.isManual);
+    if (before.isEmpty) return null;
+    final previous = before.last;
     if (next.status != BlockStatus.pending ||
         previous.status != BlockStatus.completed ||
         previous.actualEnd == null) {

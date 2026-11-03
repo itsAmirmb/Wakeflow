@@ -724,6 +724,23 @@ class DatabaseService {
     });
   }
 
+  /// Adds one finished block to [day] (a block logged by hand) and credits its
+  /// recorded time like any other finished block.
+  Future<void> addBlock(String day, Block block) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.insert('blocks', block.toMap(day: day));
+      await _accrueCredit(txn, [block], DateTime.now());
+    });
+  }
+
+  /// Removes one block. Credit it already earned stays in the ledger, the
+  /// same as when a distillation discards progress.
+  Future<void> deleteBlock(String id) async {
+    final db = await database;
+    await db.delete('blocks', where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<List<Block>> getBlocksForDay(String day) async {
     final db = await database;
     final rows = await db.query(

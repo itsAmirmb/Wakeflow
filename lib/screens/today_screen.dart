@@ -8,6 +8,7 @@ import '../models/app_settings.dart';
 import '../models/checkpoint_report.dart';
 import '../models/progress_report.dart';
 import 'progress_report_screen.dart';
+import 'block_editor_sheet.dart';
 import 'checkpoint_screen.dart';
 import 'checkpoint_history_screen.dart';
 import '../models/block.dart';
@@ -181,6 +182,11 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
         _BlockTile(
           block: block,
           isCurrent: i == currentIndex,
+          // Finished work can be corrected or removed (e.g. after a distill).
+          onEdit: block.status == BlockStatus.completed ||
+                  block.status == BlockStatus.partial
+              ? () => _editBlock(block)
+              : null,
           noteStats: noteHolders[block.categoryId] == block.id
               ? _noteStats[block.categoryId] ?? const NoteStats(0, 0)
               : null,
@@ -190,6 +196,69 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     }
     items.addAll(waiting.map(tile));
     return items;
+  }
+
+  /// Same ordering rules as [_persist], for rows that are added or removed.
+  Future<void> _write(Future<void> Function() action) {
+    _pendingWrite = _pendingWrite.then((_) async {
+      try {
+        // Injected persistence (tests) only knows how to update a block.
+        if (widget.persistBlock == null) await action();
+      } catch (_) {
+        _writeFailed = true;
+        _showError(
+          'Could not save the change. Reopen the routine to reload saved state.',
+        );
+      }
+    });
+    return _pendingWrite;
+  }
+
+  /// Corrects a finished block's start/end, or deletes it.
+  Future<void> _editBlock(Block block) async {
+    final result = await showBlockEditor(
+      context,
+      block: block,
+      categories: widget.categories,
+      now: _now,
+    );
+    if (result == null || !mounted) return;
+    switch (result) {
+      case BlockSaved(block: final updated):
+        setState(() {
+          final index = _blocks.indexWhere((b) => b.id == updated.id);
+          if (index != -1) _blocks[index] = updated;
+        });
+        unawaited(_persist(updated));
+      case BlockDeleted():
+        setState(() => _blocks.removeWhere((b) => b.id == block.id));
+        unawaited(_write(() => _db.deleteBlock(block.id)));
+        unawaited(NotificationService.instance.cancelForBlock(block.id)
+            .catchError((_) {}));
+    }
+  }
+
+  /// Logs work that was done without starting the timer.
+  Future<void> _addFinishedBlock() async {
+    if (widget.categories.isEmpty) {
+      _showError('Add a category first.');
+      return;
+    }
+    final result = await showBlockEditor(
+      context,
+      categories: widget.categories,
+      now: _now,
+    );
+    if (result is! BlockSaved || !mounted) return;
+    final added = result.block;
+    setState(() {
+      // Keep the list in time order, like the stored rows.
+      final at = _blocks.indexWhere(
+        (b) => b.plannedStart != null && b.plannedStart!.isAfter(added.plannedStart!),
+      );
+      _blocks.insert(at == -1 ? _blocks.length : at, added);
+    });
+    unawaited(_write(() => _db.addBlock(widget.day, added)));
   }
 
   /// Notes are optional: the screen works the same when none exist.
@@ -713,7 +782,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
             if (mounted) {
               setState(() {
                 _reviewCount = (_reviewCount ?? 0) + 1;
-                if (proposed != null) _blocks = proposed;
+                if (proposed != null) _blocks = List<Block>.of(proposed);
               });
             }
             if (proposed != null) {
@@ -758,6 +827,11 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
       appBar: AppBar(
         title: const Text('Today'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.add_task),
+            tooltip: 'Add a finished block',
+            onPressed: _addFinishedBlock,
+          ),
           IconButton(
             icon: const Icon(Icons.timeline),
             tooltip: 'Day timeline',
@@ -872,12 +946,14 @@ class _BlockTile extends StatelessWidget {
   final bool isCurrent;
   final NoteStats? noteStats;
   final VoidCallback? onNotes;
+  final VoidCallback? onEdit;
 
   const _BlockTile({
     required this.block,
     required this.isCurrent,
     this.noteStats,
     this.onNotes,
+    this.onEdit,
   });
 
   @override
@@ -898,12 +974,18 @@ class _BlockTile extends StatelessWidget {
             : null,
       ),
       child: ListTile(
+        onTap: onEdit,
         leading: Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              _formatTime(block.plannedStart),
+              // A finished block shows when it really happened.
+              _formatTime(
+                onEdit != null
+                    ? (block.actualStart ?? block.plannedStart)
+                    : block.plannedStart,
+              ),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             Icon(style.icon, color: style.color, size: 18),

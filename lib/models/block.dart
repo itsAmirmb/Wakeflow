@@ -48,6 +48,33 @@ class Block {
     this.runningSince,
   });
 
+  /// Id prefix of blocks the user logged by hand ("I did this but never
+  /// started the timer"). They carry no live timer and start no break.
+  static const manualIdPrefix = 'manual-';
+  bool get isManual => id.startsWith(manualIdPrefix);
+
+  /// A finished block for work done without the timer, from [start] to [end].
+  factory Block.manual({
+    required String categoryId,
+    required String title,
+    required DateTime start,
+    required DateTime end,
+  }) {
+    final seconds = end.difference(start).inSeconds;
+    return Block(
+      id: '$manualIdPrefix${DateTime.now().microsecondsSinceEpoch}',
+      categoryId: categoryId,
+      title: title,
+      plannedDurationMinutes: (seconds / 60).round(),
+      plannedStart: start,
+      plannedEnd: end,
+      actualStart: start,
+      actualEnd: end,
+      status: BlockStatus.completed,
+      accumulatedSeconds: seconds,
+    );
+  }
+
   /// Elapsed time as of [now], derived from stored data rather than
   /// any live counter — correct after pause/resume and after the app
   /// has been fully closed and reopened.
