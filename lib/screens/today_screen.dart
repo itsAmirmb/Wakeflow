@@ -183,10 +183,8 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
           block: block,
           isCurrent: i == currentIndex,
           // Finished work can be corrected or removed (e.g. after a distill).
-          onEdit: block.status == BlockStatus.completed ||
-                  block.status == BlockStatus.partial
-              ? () => _editBlock(block)
-              : null,
+          onEdit: canEditBlockTimes(block) ? () => _editBlock(block) : null,
+          onDelete: canDeleteBlock(block) ? () => _removeBlock(block) : null,
           noteStats: noteHolders[block.categoryId] == block.id
               ? _noteStats[block.categoryId] ?? const NoteStats(0, 0)
               : null,
@@ -231,11 +229,16 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
         });
         unawaited(_persist(updated));
       case BlockDeleted():
-        setState(() => _blocks.removeWhere((b) => b.id == block.id));
-        unawaited(_write(() => _db.deleteBlock(block.id)));
-        unawaited(NotificationService.instance.cancelForBlock(block.id)
-            .catchError((_) {}));
+        _removeBlock(block);
     }
+  }
+
+  void _removeBlock(Block block) {
+    setState(() => _blocks.removeWhere((b) => b.id == block.id));
+    unawaited(_write(() => _db.deleteBlock(block.id)));
+    unawaited(
+      NotificationService.instance.cancelForBlock(block.id).catchError((_) {}),
+    );
   }
 
   /// Logs work that was done without starting the timer.
@@ -947,6 +950,7 @@ class _BlockTile extends StatelessWidget {
   final NoteStats? noteStats;
   final VoidCallback? onNotes;
   final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const _BlockTile({
     required this.block,
@@ -954,6 +958,7 @@ class _BlockTile extends StatelessWidget {
     this.noteStats,
     this.onNotes,
     this.onEdit,
+    this.onDelete,
   });
 
   @override
@@ -1003,11 +1008,25 @@ class _BlockTile extends StatelessWidget {
         subtitle: Text(_subtitle(style.label)),
         // The block that holds the category's notes shows the shortcut, even
         // when there are none yet, so the first note can be added from here.
-        trailing: noteStats != null && onNotes != null
-            ? _NotesButton(stats: noteStats!, onPressed: onNotes!)
-            : null,
+        trailing: _trailing(),
       ),
     );
+  }
+
+  Widget? _trailing() {
+    final notes = noteStats != null && onNotes != null
+        ? _NotesButton(stats: noteStats!, onPressed: onNotes!)
+        : null;
+    final menu = onDelete == null
+        ? null
+        : BlockMenuButton(
+            block: block,
+            onEdit: onEdit ?? () {},
+            onDelete: onDelete!,
+          );
+    if (notes == null) return menu;
+    if (menu == null) return notes;
+    return Row(mainAxisSize: MainAxisSize.min, children: [notes, menu]);
   }
 
   /// Finished blocks show the time the timer really recorded, not just the

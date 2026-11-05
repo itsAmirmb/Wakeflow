@@ -19,27 +19,113 @@ class BlockDeleted extends BlockEditResult {
 
 /// Bottom sheet to correct a finished block's start/end (or delete it), or,
 /// when [block] is null, to log a finished block by hand.
+///
+/// [day] is the calendar date a hand-logged block belongs to (a past day in
+/// History); without it the block lands on the latest matching moment today.
 Future<BlockEditResult?> showBlockEditor(
   BuildContext context, {
   Block? block,
   required List<Category> categories,
   required DateTime now,
+  DateTime? day,
 }) => showModalBottomSheet<BlockEditResult>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => _BlockEditor(block: block, categories: categories, now: now),
+  builder: (_) =>
+      _BlockEditor(block: block, categories: categories, now: now, day: day),
 );
+
+/// Whether a block's start/end can be corrected (it has recorded time).
+bool canEditBlockTimes(Block block) =>
+    block.status == BlockStatus.completed ||
+    block.status == BlockStatus.partial;
+
+/// Whether a block can be deleted from the record (nothing is running).
+bool canDeleteBlock(Block block) =>
+    canEditBlockTimes(block) ||
+    block.status == BlockStatus.skipped ||
+    block.status == BlockStatus.cancelled;
+
+Future<bool> confirmDeleteBlock(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this block?'),
+        content: const Text('Its recorded time will be removed from the day.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+/// The visible "..." menu on a block row: edit times and/or delete. Delete
+/// asks for confirmation here, so callers only react to the final choice.
+class BlockMenuButton extends StatelessWidget {
+  final Block block;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const BlockMenuButton({
+    super.key,
+    required this.block,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Block options',
+      onSelected: (value) async {
+        if (value == 'edit') {
+          onEdit();
+        } else if (await confirmDeleteBlock(context)) {
+          onDelete();
+        }
+      },
+      itemBuilder: (_) => [
+        if (canEditBlockTimes(block))
+          const PopupMenuItem(
+            value: 'edit',
+            child: ListTile(
+              leading: Icon(Icons.edit_outlined),
+              title: Text('Edit times'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        const PopupMenuItem(
+          value: 'delete',
+          child: ListTile(
+            leading: Icon(Icons.delete_outline),
+            title: Text('Delete'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class _BlockEditor extends StatefulWidget {
   final Block? block;
   final List<Category> categories;
   final DateTime now;
+  final DateTime? day;
 
   const _BlockEditor({
     required this.block,
     required this.categories,
     required this.now,
+    required this.day,
   });
 
   @override
@@ -78,7 +164,11 @@ class _BlockEditorState extends State<_BlockEditor> {
   /// A time of day as a moment: on the original block's day when editing,
   /// otherwise the latest such moment that is not in the future.
   DateTime _resolveStart() {
-    final anchor = _block?.actualStart ?? _block?.plannedStart ?? widget.now;
+    final anchor =
+        _block?.actualStart ??
+        _block?.plannedStart ??
+        widget.day ??
+        widget.now;
     var start = DateTime(
       anchor.year,
       anchor.month,
@@ -86,7 +176,7 @@ class _BlockEditorState extends State<_BlockEditor> {
       _start.hour,
       _start.minute,
     );
-    if (_block == null && start.isAfter(widget.now)) {
+    if (_block == null && widget.day == null && start.isAfter(widget.now)) {
       start = start.subtract(const Duration(days: 1));
     }
     return start;
@@ -163,24 +253,8 @@ class _BlockEditorState extends State<_BlockEditor> {
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this block?'),
-        content: const Text('Its recorded time will be removed from today.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
+    final confirmed = await confirmDeleteBlock(context);
+    if (confirmed && mounted) {
       Navigator.pop(context, const BlockDeleted());
     }
   }
@@ -190,6 +264,7 @@ class _BlockEditorState extends State<_BlockEditor> {
     final existing = _block;
     final start = _resolveStart();
     final minutes = _resolveEnd(start).difference(start).inMinutes;
+    final timesEditable = existing == null || canEditBlockTimes(existing);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -219,7 +294,7 @@ class _BlockEditorState extends State<_BlockEditor> {
               },
             ),
           const SizedBox(height: 8),
-          Row(
+          if (timesEditable) Row(
             children: [
               Expanded(
                 child: OutlinedButton.icon(
@@ -238,7 +313,7 @@ class _BlockEditorState extends State<_BlockEditor> {
               ),
             ],
           ),
-          Padding(
+          if (timesEditable) Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               _error ?? 'Duration: $minutes min',
@@ -262,7 +337,8 @@ class _BlockEditorState extends State<_BlockEditor> {
                   onPressed: _delete,
                 ),
               const Spacer(),
-              FilledButton(onPressed: _save, child: const Text('Save')),
+              if (timesEditable)
+                FilledButton(onPressed: _save, child: const Text('Save')),
             ],
           ),
         ],

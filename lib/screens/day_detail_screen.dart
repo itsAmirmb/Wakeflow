@@ -9,9 +9,10 @@ import '../services/day_label.dart';
 import '../services/stats_service.dart';
 import '../widgets/block_status_style.dart';
 import '../widgets/stat_cards.dart';
+import 'block_editor_sheet.dart';
 import 'checkpoint_history_screen.dart';
 
-/// Read-only record of one past day: totals, per-category progress, every
+/// Record of one past day (finished blocks can be corrected, deleted or added): totals, per-category progress, every
 /// block with what actually happened, and a way into its checkpoint reviews.
 class DayDetailScreen extends StatefulWidget {
   final String day;
@@ -55,6 +56,59 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     );
   }
 
+  void _reload() => setState(() => _future = _load());
+
+  void _failed() => ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content: Text('Could not save the change.')),
+  );
+
+  Future<void> _edit(Block block, List<Category> categories) async {
+    final result = await showBlockEditor(
+      context,
+      block: block,
+      categories: categories,
+      now: DateTime.now(),
+    );
+    if (result == null || !mounted) return;
+    try {
+      switch (result) {
+        case BlockSaved(block: final updated):
+          await DatabaseService.instance.updateBlock(widget.day, updated);
+        case BlockDeleted():
+          await DatabaseService.instance.deleteBlock(block.id);
+      }
+      _reload();
+    } catch (_) {
+      if (mounted) _failed();
+    }
+  }
+
+  Future<void> _delete(Block block) async {
+    try {
+      await DatabaseService.instance.deleteBlock(block.id);
+      _reload();
+    } catch (_) {
+      if (mounted) _failed();
+    }
+  }
+
+  Future<void> _add(List<Category> categories) async {
+    if (categories.isEmpty) return;
+    final result = await showBlockEditor(
+      context,
+      categories: categories,
+      now: DateTime.now(),
+      day: DateTime.parse(widget.day),
+    );
+    if (result is! BlockSaved || !mounted) return;
+    try {
+      await DatabaseService.instance.addBlock(widget.day, result.block);
+      _reload();
+    } catch (_) {
+      if (mounted) _failed();
+    }
+  }
+
   static String _clock(DateTime? t) => t == null
       ? '--:--'
       : Commitment.hm(t.hour * 60 + t.minute);
@@ -64,6 +118,19 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(formatDayLabel(widget.day, today: widget.today)),
+        actions: [
+          FutureBuilder<_DayData>(
+            future: _future,
+            builder: (context, snapshot) {
+              final categories = snapshot.data?.categories;
+              return IconButton(
+                icon: const Icon(Icons.add_task),
+                tooltip: 'Add a finished block',
+                onPressed: categories == null ? null : () => _add(categories),
+              );
+            },
+          ),
+        ],
       ),
       body: FutureBuilder<_DayData>(
         future: _future,
@@ -150,7 +217,13 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
           )
         else
           for (final block in data.blocks)
-            _blockTile(context, block, categoriesById[block.categoryId], isPast),
+            _blockTile(
+              context,
+              block,
+              categoriesById[block.categoryId],
+              isPast,
+              data.categories,
+            ),
       ],
     );
   }
@@ -160,6 +233,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     Block block,
     Category? category,
     bool isPast,
+    List<Category> categories,
   ) {
     final scheme = Theme.of(context).colorScheme;
     var style = BlockStatusStyle.of(context, block.status);
@@ -193,11 +267,23 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
         title: Text('${category?.icon ?? ''} ${block.title}'.trim()),
         subtitle: Text(lines.join('\n')),
         isThreeLine: lines.length > 2,
-        trailing: Text(
-          style.label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: style.color,
-          ),
+        onTap: canEditBlockTimes(block) ? () => _edit(block, categories) : null,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              style.label,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: style.color,
+              ),
+            ),
+            if (canDeleteBlock(block))
+              BlockMenuButton(
+                block: block,
+                onEdit: () => _edit(block, categories),
+                onDelete: () => _delete(block),
+              ),
+          ],
         ),
       ),
     );
