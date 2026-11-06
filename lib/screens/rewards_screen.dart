@@ -112,10 +112,17 @@ class _RewardsScreenState extends State<RewardsScreen> {
                   Text(
                     Credits.format(_balance),
                     style: text.displayMedium?.copyWith(
-                      color: scheme.primary,
+                      color: _balance < 0 ? scheme.error : scheme.primary,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+                  if (_balance < 0) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'In debt: earn it back before redeeming a reward.',
+                      style: text.bodySmall?.copyWith(color: scheme.error),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Text(
                     'You earn ${Credits.earnPercent}% of your timer time '

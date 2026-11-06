@@ -2,7 +2,7 @@
 
 > Current-state document. `prop.md` is the original plan and vision; **this file is the truth about what exists now.**
 > Give both to any AI assistant. Where they disagree, this file wins.
-> Last updated at: **v0.14.24** (branch `ling-3.0`; v0.14.12 = commit `964ad7f`).
+> Last updated at: **v0.14.25** (branch `ling-3.0`; v0.14.12 = commit `964ad7f`).
 
 ## 1. What it is
 Flutter/Dart, Android-only, local-first app (renamed from "Smart Routine"). At wake time it works out the day mode, splits the remaining usable time between categories by percentage, and generates blocks that are run with a timer. Unexpected events are handled by recalculating **only the future**; completed history is never rewritten.
@@ -44,7 +44,7 @@ Core principles (unchanged from `prop.md`): Never Zero Day · Past immutable / C
 - **Import/Export backup** (JSON).
 - **Logical day**: a day resets at a configurable time (default 04:00), and an unfinished routine carries over.
 - **Routine target** on the Wake screen: by target end time or by duration.
-- **Finished-block editing** (Today screen): each finished block row has a visible ⋮ menu (Edit times / Delete; skipped blocks: Delete only; tapping a completed/partial row also edits) on Today and in History day detail (which also has the add button, for that past day); the app-bar button logs a finished block done without the timer (id prefix `manual-`, counts in stats/credit/checkpoint progress, never starts a break). Editing changes only what really happened, not the original plan. Credit already earned stays when a block is deleted/shortened.
+- **Finished-block editing** (Today screen): each finished block row has a visible ⋮ menu (Edit times / Delete; skipped blocks: Delete only; tapping a completed/partial row also edits) on Today and in History day detail (which also has the add button, for that past day); the app-bar button logs a finished block done without the timer (id prefix `manual-`, counts in stats/credit/checkpoint progress, never starts a break). Editing changes only what really happened, not the original plan. Credit follows corrections: shortening or deleting a block takes its credit back, so the balance can go negative (shown in red as a debt; rewards stay locked until it is earned back). Distill/new-plan still never reduce credit.
 - **Theme** lives in `lib/theme/app_theme.dart` (`AppTheme.light/dark`, `Spacing`, `Radii`): one builder, 48 dp minimum touch targets, shared button/input/sheet/dialog shapes. Block-status colours are contrast-adjusted per brightness.
 - Per-event alerts (block start, block end, break end, checkpoint, commitment): on/off, default or Alarm or Silent, own tone from the phone, vibrate, repeat. In-app sounds follow the same settings. Default tones use the media route (follow headphones); Alarm style stays on the alarm stream (speaker); in-app sounds switch to media when headphones are connected.
 

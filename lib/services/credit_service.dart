@@ -16,10 +16,11 @@ class Credits {
   static int costSeconds(int credits) => credits * secondsPerCredit;
 
   /// Credits with one decimal, rounded DOWN so a balance is never overstated
-  /// (e.g. 359 s -> "5.9", not "6.0").
+  /// (e.g. 359 s -> "5.9", not "6.0"). A debt shows with a minus sign.
   static String format(int creditSeconds) {
-    final tenths = (creditSeconds < 0 ? 0 : creditSeconds) ~/ 6;
-    return '${tenths ~/ 10}.${tenths % 10}';
+    final tenths = creditSeconds.abs() ~/ 6;
+    final sign = creditSeconds < 0 && tenths > 0 ? '-' : '';
+    return '$sign${tenths ~/ 10}.${tenths % 10}';
   }
 }
 

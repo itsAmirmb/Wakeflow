@@ -719,7 +719,7 @@ class DatabaseService {
       );
       // A running timer is credited when it stops (pause/complete/skip).
       if (block.status != BlockStatus.active) {
-        await _accrueCredit(txn, [block], DateTime.now());
+        await _accrueCredit(txn, [block], DateTime.now(), exact: true);
       }
     });
   }
@@ -734,11 +734,18 @@ class DatabaseService {
     });
   }
 
-  /// Removes one block. Credit it already earned stays in the ledger, the
-  /// same as when a distillation discards progress.
+  /// Removes one block and the credit it earned. If that credit was already
+  /// spent, the balance goes negative: a debt paid off by later work.
   Future<void> deleteBlock(String id) async {
     final db = await database;
-    await db.delete('blocks', where: 'id = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      await txn.delete('blocks', where: 'id = ?', whereArgs: [id]);
+      await txn.delete(
+        'credit_ledger',
+        where: "kind = 'earn' AND blockId = ?",
+        whereArgs: [id],
+      );
+    });
   }
 
   Future<List<Block>> getBlocksForDay(String day) async {
@@ -781,19 +788,24 @@ class DatabaseService {
 
   // ---------- Credits ----------
 
-  /// Credits the real timer time of [blocks] (idempotent: a block's earn row
-  /// only ever grows to the largest value seen).
+  /// Credits the real timer time of [blocks] (idempotent). By default a
+  /// block's earn row only ever grows to the largest value seen, so progress
+  /// discarded by a distill or a new plan still counts. With [exact] the row
+  /// follows the block's current time instead: used when the user corrects a
+  /// block's times, so shortening it takes credit back (the balance may go
+  /// negative: a debt).
   static Future<void> _accrueCredit(
     DatabaseExecutor txn,
     Iterable<Block> blocks,
-    DateTime now,
-  ) async {
+    DateTime now, {
+    bool exact = false,
+  }) async {
     for (final block in blocks) {
       final timerSeconds = block.recordedSeconds > block.elapsedAt(now).inSeconds
           ? block.recordedSeconds
           : block.elapsedAt(now).inSeconds;
       final earned = Credits.earnedSeconds(timerSeconds);
-      if (earned <= 0) continue;
+      if (earned <= 0 && !exact) continue;
       final rows = await txn.query(
         'credit_ledger',
         columns: ['id', 'creditSeconds'],
@@ -802,13 +814,16 @@ class DatabaseService {
         limit: 1,
       );
       if (rows.isEmpty) {
+        if (earned <= 0) continue;
         await txn.insert('credit_ledger', {
           'kind': 'earn',
           'blockId': block.id,
           'creditSeconds': earned,
           'createdAt': now.toIso8601String(),
         });
-      } else if (earned > (rows.first['creditSeconds'] as int)) {
+      } else if (exact
+          ? earned != (rows.first['creditSeconds'] as int)
+          : earned > (rows.first['creditSeconds'] as int)) {
         await txn.update(
           'credit_ledger',
           {'creditSeconds': earned},
