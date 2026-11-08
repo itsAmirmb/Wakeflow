@@ -283,7 +283,7 @@ class _BlockEditorState extends State<_BlockEditor> {
           const SizedBox(height: 12),
           if (existing == null)
             DropdownButtonFormField<String>(
-              value: _categoryId,
+              initialValue: _categoryId,
               decoration: const InputDecoration(labelText: 'Category'),
               items: [
                 for (final c in widget.categories)

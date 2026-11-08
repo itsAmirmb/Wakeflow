@@ -514,7 +514,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     await _checkForTodayRoutine();
                     // A routine was just planned: open it from Home, so Back
                     // from Today returns here and not to the planning steps.
-                    if (generated == true && mounted) {
+                    if (generated == true && mounted && context.mounted) {
                       await _openTodayScreen(context);
                     }
                   },
