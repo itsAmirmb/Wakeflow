@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'wake_screen.dart';
+import 'quick_session_screen.dart';
 import 'today_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
@@ -52,6 +53,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // needed to jump straight back into it from the Home tab.
   HomeRoutine? _routine;
   bool _opening = false;
+  bool _quickRunning = false;
   bool _distilling = false;
 
   DateTime get _now => (widget.now ?? DateTime.now)();
@@ -162,8 +164,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final routine = await _loadRoutine(day);
       // The day can change while loading (reset time passing).
       final dayAfter = await _resolveDay();
+      var quick = false;
+      try {
+        quick = await DatabaseService.instance.getQuickSession() != null;
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
+        _quickRunning = quick;
         _routine = day == dayAfter && routine?.blocks.isNotEmpty == true
             ? routine
             : null;
@@ -182,6 +189,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       );
     }
+  }
+
+  Future<void> _openQuickSession() async {
+    final message = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (context) => const QuickSessionScreen()),
+    );
+    if (!mounted) return;
+    if (message != null) _snack(message);
+    await _checkForTodayRoutine(); // the saved block may belong to today
   }
 
   Future<void> _openTodayScreen(BuildContext context) async {
@@ -517,6 +534,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: const Text("View today's log"),
                 ),
               ],
+            // Quick start: time first, category when you stop.
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: _opening ? null : _openQuickSession,
+              icon: const Icon(Icons.bolt),
+              label: Text(
+                _quickRunning ? 'Quick session (running)' : 'Quick start',
+              ),
+            ),
           ],
         ),
       ),

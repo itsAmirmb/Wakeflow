@@ -2,7 +2,7 @@
 
 > Current-state document. `prop.md` is the original plan and vision; **this file is the truth about what exists now.**
 > Give both to any AI assistant. Where they disagree, this file wins.
-> Last updated at: **v0.14.26** (branch `ling-3.0`; v0.14.12 = commit `964ad7f`).
+> Last updated at: **v0.14.27** (branch `ling-3.0`; v0.14.12 = commit `964ad7f`).
 
 ## 1. What it is
 Flutter/Dart, Android-only, local-first app (renamed from "Smart Routine"). At wake time it works out the day mode, splits the remaining usable time between categories by percentage, and generates blocks that are run with a timer. Unexpected events are handled by recalculating **only the future**; completed history is never rewritten.
@@ -13,7 +13,7 @@ Core principles (unchanged from `prop.md`): Never Zero Day · Past immutable / C
 - Flutter, Dart SDK `^3.13.3`, Android only.
 - Dependencies (keep it this small): `sqflite`, `path`, `flutter_local_notifications`, `timezone`. Dev: `sqflite_common_ffi`, `flutter_lints`.
 - No state-management package. Screens use `setState`; `ValueNotifier` only for theme (`ThemeController`).
-- Storage: SQLite via `sqflite`, **schema version 21** (`DatabaseService.schemaVersion`). `createSchema` and `upgradeSchema` must produce identical schemas.
+- Storage: SQLite via `sqflite`, **schema version 22** (`DatabaseService.schemaVersion`). `createSchema` and `upgradeSchema` must produce identical schemas.
 - Native Android: `MainActivity.kt` exposes the `org.amirmb.wakeflow/alarm` method channel (alarm-stream audio). Sounds live in `res/raw`.
 
 ## 3. Implemented (vs. `prop.md` roadmap)
@@ -47,6 +47,7 @@ Core principles (unchanged from `prop.md`): Never Zero Day · Past immutable / C
 - **Finished-block editing** (Today screen): each finished block row has a visible ⋮ menu (Edit times / Delete; skipped blocks: Delete only; tapping a completed/partial row also edits) on Today and in History day detail (which also has the add button, for that past day); the app-bar button logs a finished block done without the timer (id prefix `manual-`, counts in stats/credit/checkpoint progress, never starts a break). Editing changes only what really happened, not the original plan. Credit follows corrections: shortening or deleting a block takes its credit back, so the balance can go negative (shown in red as a debt; rewards stay locked until it is earned back). Distill/new-plan still never reduce credit.
 - **Theme** lives in `lib/theme/app_theme.dart` (`AppTheme.light/dark`, `Spacing`, `Radii`): one builder, 48 dp minimum touch targets, shared button/input/sheet/dialog shapes. Block-status colours are contrast-adjusted per brightness.
 - **Overtime question** (`overtime.dart`): the timer keeps running past the plan without interruption; when the user taps DONE with 5+ minutes of extra time, a dialog asks to keep it all or count only the planned minutes (dismiss = keep running). The answer decides the recorded time (and so stats and credit).
+- **Quick start** (Home): a second way to begin, time first and category last. Tapping it starts a free count-up timer at once (pause/resume, survives app restarts; stored in the one-row `quick_session` table, not in backups). On Stop the user taps a category and it becomes an ordinary finished block (`manual-` id, so no break is started), saved to the active day with credit. Planned blocks and quick sessions therefore end in the same thing: a `Block` row.
 - Per-event alerts (block start, block end, break end, checkpoint, commitment): on/off, default or Alarm or Silent, own tone from the phone, vibrate, repeat. In-app sounds follow the same settings. Default tones use the media route (follow headphones); Alarm style stays on the alarm stream (speaker); in-app sounds switch to media when headphones are connected.
 
 ## 4. Architecture map (`lib/`)

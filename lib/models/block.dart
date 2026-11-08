@@ -54,13 +54,17 @@ class Block {
   bool get isManual => id.startsWith(manualIdPrefix);
 
   /// A finished block for work done without the timer, from [start] to [end].
+  ///
+  /// [recordedSeconds] is the time actually counted when it differs from
+  /// `end - start` (a session that was paused).
   factory Block.manual({
     required String categoryId,
     required String title,
     required DateTime start,
     required DateTime end,
+    int? recordedSeconds,
   }) {
-    final seconds = end.difference(start).inSeconds;
+    final seconds = recordedSeconds ?? end.difference(start).inSeconds;
     return Block(
       id: '$manualIdPrefix${DateTime.now().microsecondsSinceEpoch}',
       categoryId: categoryId,

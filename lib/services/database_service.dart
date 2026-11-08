@@ -6,6 +6,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/block.dart';
+import '../models/quick_session.dart';
 import '../models/category.dart';
 import '../models/commitment.dart';
 import '../models/day_mode.dart';
@@ -38,7 +39,7 @@ class DatabaseService {
   }
 
   /// Bump with every schema change (also written into backups).
-  static const int schemaVersion = 21;
+  static const int schemaVersion = 22;
 
   /// Every table that holds user data, in a safe restore order.
   static const List<String> backupTables = [
@@ -130,6 +131,7 @@ class DatabaseService {
     await _createCommitmentsTable(db);
     await _createCreditLedgerTable(db);
     await _createCategoryNotesTable(db);
+    await _createQuickSessionTable(db);
 
     // Seed categories on first run so the app always has something
     // to allocate time against.
@@ -305,6 +307,21 @@ class DatabaseService {
             OR (n2.createdAt = category_notes.createdAt
               AND n2.id < category_notes.id)))''');
     }
+    // v21 -> v22: the free timer of Quick start.
+    if (oldVersion < 22) {
+      await _createQuickSessionTable(db);
+    }
+  }
+
+  /// At most one running free timer (id is always 1). Transient, so it is not
+  /// part of backups.
+  static Future<void> _createQuickSessionTable(DatabaseExecutor db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS quick_session (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      startedAt TEXT NOT NULL,
+      accumulatedSeconds INTEGER NOT NULL DEFAULT 0,
+      runningSince TEXT
+    )''');
   }
 
   /// Append-only ledger. Earn rows are one per block (unique blockId) and only
@@ -721,6 +738,37 @@ class DatabaseService {
       if (block.status != BlockStatus.active) {
         await _accrueCredit(txn, [block], DateTime.now(), exact: true);
       }
+    });
+  }
+
+  Future<QuickSession?> getQuickSession() async {
+    final db = await database;
+    final rows = await db.query('quick_session', limit: 1);
+    return rows.isEmpty ? null : QuickSession.fromMap(rows.first);
+  }
+
+  Future<void> saveQuickSession(QuickSession session) async {
+    final db = await database;
+    await db.insert(
+      'quick_session',
+      session.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> discardQuickSession() async {
+    final db = await database;
+    await db.delete('quick_session');
+  }
+
+  /// Stores the finished [block] on [day] and clears the free timer in one
+  /// transaction, so the time is never saved twice or lost.
+  Future<void> finishQuickSession(String day, Block block) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.insert('blocks', block.toMap(day: day));
+      await _accrueCredit(txn, [block], DateTime.now());
+      await txn.delete('quick_session');
     });
   }
 
