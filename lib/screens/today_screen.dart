@@ -21,6 +21,7 @@ import '../services/database_service.dart';
 import '../services/alarm_sound.dart';
 import '../services/note_context.dart';
 import '../services/note_holder.dart';
+import '../services/overtime.dart';
 import '../models/category_note.dart';
 import 'category_notes_screen.dart';
 import 'day_timeline_screen.dart';
@@ -613,16 +614,68 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     _persist(updated);
   }
 
-  void _completeCurrent() {
+  /// The timer keeps running past the plan; the question comes only now, when
+  /// the user finishes: keep the extra time or count just the planned time.
+  Future<void> _completeCurrent() async {
     final index = _currentIndex;
     if (index == -1) return;
-    if (!_canComplete(_blocks[index])) return;
+    final first = _blocks[index];
+    if (!_canComplete(first)) return;
+    // The moment DONE was tapped; both answers measure up to here.
+    final at = DateTime.now();
+    var seconds = first.elapsedAt(at).inSeconds;
+    if (Overtime.shouldAsk(first, Duration(seconds: seconds))) {
+      final keep = await _askKeepOvertime(
+        first,
+        Overtime.extra(first, Duration(seconds: seconds)),
+        Duration(seconds: seconds),
+      );
+      if (keep == null || !mounted) return; // dismissed: keep running
+      // Only act if nothing changed the block while the dialog was open.
+      if (_currentBlock?.id != first.id ||
+          _currentBlock?.status != first.status) {
+        return;
+      }
+      if (!keep) seconds = Overtime.planned(first).inSeconds;
+    }
+    _finishCurrent(at, seconds);
+  }
+
+  Future<bool?> _askKeepOvertime(Block block, Duration extra, Duration total) =>
+      showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Save the extra time?'),
+          content: Text(
+            'You went ${_hm(extra)} over the ${block.plannedDurationMinutes} '
+            'min plan (${_hm(total)} on the timer). Count the extra time?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text('Only ${block.plannedDurationMinutes} min'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Keep it all'),
+            ),
+          ],
+        ),
+      );
+
+  static String _hm(Duration d) => d.inHours > 0
+      ? '${d.inHours} h ${d.inMinutes % 60} min'
+      : '${d.inMinutes} min';
+
+  void _finishCurrent(DateTime at, int seconds) {
+    final index = _currentIndex;
+    if (index == -1) return;
     _stopTicking();
     final block = _blocks[index];
     final updated = block.copyWith(
       status: BlockStatus.completed,
-      actualEnd: DateTime.now(),
-      accumulatedSeconds: block.elapsedAt(DateTime.now()).inSeconds,
+      actualEnd: at,
+      accumulatedSeconds: seconds,
       runningSince: null,
     );
     setState(() {
