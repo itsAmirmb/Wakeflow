@@ -7,6 +7,10 @@ import '../models/category.dart';
 import '../models/quick_session.dart';
 import '../services/active_day.dart';
 import '../services/database_service.dart';
+import '../services/notification_service.dart';
+import '../services/timer_guard.dart';
+import '../widgets/timer_conflict_dialogs.dart';
+import 'categories_screen.dart';
 
 /// Quick start: the timer runs first, the category is asked at the end. The
 /// result is a normal finished block, so stats, credit, history and
@@ -60,6 +64,7 @@ class _QuickSessionScreenState extends State<QuickSessionScreen> {
   Future<void> _togglePause() async {
     final session = _session;
     if (session == null || _busy) return;
+    if (!session.isRunning && !await _pauseRunningBlock()) return;
     final now = DateTime.now();
     final next = session.isRunning ? session.paused(now) : session.resumed(now);
     setState(() => _session = next);
@@ -67,6 +72,29 @@ class _QuickSessionScreenState extends State<QuickSessionScreen> {
       await _db.saveQuickSession(next);
     } catch (_) {
       _snack('Could not save the change.');
+    }
+  }
+
+  /// Resuming needs a free timer: a counting block is paused (after asking).
+  /// False = the user declined, so nothing starts.
+  Future<bool> _pauseRunningBlock() async {
+    try {
+      final running = await TimerGuard.runningBlock(_db, DateTime.now());
+      if (running == null) return true;
+      if (!mounted ||
+          !await confirmPauseRunningBlock(context, running.block.title)) {
+        return false;
+      }
+      await TimerGuard.pauseBlock(_db, running.day, running.block, DateTime.now());
+      unawaited(
+        NotificationService.instance
+            .cancelForBlock(running.block.id)
+            .catchError((_) {}),
+      );
+      return true;
+    } catch (_) {
+      _snack('Could not check the running block.');
+      return false;
     }
   }
 
@@ -112,28 +140,41 @@ class _QuickSessionScreenState extends State<QuickSessionScreen> {
     setState(() => _session = frozen);
     unawaited(_db.saveQuickSession(frozen).catchError((_) {}));
 
-    List<Category> categories;
-    try {
-      categories = (await _db.getCategories()).where((c) => c.enabled).toList();
-    } catch (_) {
-      _snack('Could not load categories.');
-      return;
+    // The list is shown again after managing categories, so a category can
+    // be switched on (or added) without losing the session.
+    while (true) {
+      List<Category> categories;
+      try {
+        categories = (await _db.getCategories())
+            .where((c) => c.enabled)
+            .toList();
+      } catch (_) {
+        _snack('Could not load categories.');
+        return;
+      }
+      if (!mounted) return;
+      final chosen = await showModalBottomSheet<Object>(
+        context: context,
+        isScrollControlled: true,
+        builder: (context) => _CategoryPicker(
+          categories: categories,
+          minutes: seconds ~/ 60,
+        ),
+      );
+      if (!mounted) return;
+      if (chosen is Category) {
+        await _save(frozen, chosen, at);
+        return;
+      }
+      if (chosen == _manageCategories) {
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+        );
+        continue;
+      }
+      return; // dismissed: still paused; can resume or stop again
     }
-    if (!mounted) return;
-    if (categories.isEmpty) {
-      _snack('Add a category in Settings first.');
-      return;
-    }
-    final chosen = await showModalBottomSheet<Category>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => _CategoryPicker(
-        categories: categories,
-        minutes: seconds ~/ 60,
-      ),
-    );
-    if (chosen == null || !mounted) return; // still paused; can resume/stop
-    await _save(frozen, chosen, at);
   }
 
   Future<void> _save(QuickSession session, Category category, DateTime end) async {
@@ -251,6 +292,9 @@ class _QuickSessionScreenState extends State<QuickSessionScreen> {
   }
 }
 
+/// Returned by the picker to open the categories screen.
+const Object _manageCategories = 'manage-categories';
+
 /// "What was this?": one tap on a category saves the session to it.
 class _CategoryPicker extends StatelessWidget {
   final List<Category> categories;
@@ -266,12 +310,28 @@ class _CategoryPicker extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-            child: Text(
-              'What was this? ($minutes min)',
-              style: Theme.of(context).textTheme.titleLarge,
+            padding: const EdgeInsets.fromLTRB(24, 16, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'What was this? ($minutes min)',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => Navigator.pop(context, _manageCategories),
+                  icon: const Icon(Icons.tune),
+                  label: const Text('Categories'),
+                ),
+              ],
             ),
           ),
+          if (categories.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 8, 24, 24),
+              child: Text('No active categories. Switch one on under Categories.'),
+            ),
           Flexible(
             child: ListView(
               shrinkWrap: true,

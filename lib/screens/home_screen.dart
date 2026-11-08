@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import 'wake_screen.dart';
 import 'quick_session_screen.dart';
+import 'categories_screen.dart';
+import '../services/timer_guard.dart';
+import '../widgets/timer_conflict_dialogs.dart';
 import 'today_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
@@ -191,7 +194,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openCategories() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (context) => const CategoriesScreen()),
+    );
+    if (mounted) await _checkForTodayRoutine();
+  }
+
   Future<void> _openQuickSession() async {
+    // Starting a new session needs a free timer (resuming an existing one
+    // checks the same inside the screen).
+    try {
+      final db = DatabaseService.instance;
+      if (await db.getQuickSession() == null) {
+        final running = await TimerGuard.runningBlock(db, _now);
+        if (running != null) {
+          if (!mounted || !await confirmPauseRunningBlock(context, running.block.title)) {
+            return;
+          }
+          await TimerGuard.pauseBlock(db, running.day, running.block, _now);
+          unawaited(
+            NotificationService.instance
+                .cancelForBlock(running.block.id)
+                .catchError((_) {}),
+          );
+        }
+      }
+    } catch (_) {
+      _snack('Could not check the running block.');
+      return;
+    }
+    if (!mounted) return;
     final message = await Navigator.push<String>(
       context,
       MaterialPageRoute(builder: (context) => const QuickSessionScreen()),
@@ -542,6 +576,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               label: Text(
                 _quickRunning ? 'Quick session (running)' : 'Quick start',
               ),
+            ),
+            TextButton.icon(
+              onPressed: _opening ? null : _openCategories,
+              icon: const Icon(Icons.category_outlined),
+              label: const Text('Categories'),
             ),
           ],
         ),

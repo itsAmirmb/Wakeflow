@@ -2,7 +2,7 @@
 
 > Current-state document. `prop.md` is the original plan and vision; **this file is the truth about what exists now.**
 > Give both to any AI assistant. Where they disagree, this file wins.
-> Last updated at: **v0.14.27** (branch `ling-3.0`; v0.14.12 = commit `964ad7f`).
+> Last updated at: **v0.14.28** (branch `ling-3.0`; v0.14.12 = commit `964ad7f`).
 
 ## 1. What it is
 Flutter/Dart, Android-only, local-first app (renamed from "Smart Routine"). At wake time it works out the day mode, splits the remaining usable time between categories by percentage, and generates blocks that are run with a timer. Unexpected events are handled by recalculating **only the future**; completed history is never rewritten.
@@ -48,6 +48,8 @@ Core principles (unchanged from `prop.md`): Never Zero Day · Past immutable / C
 - **Theme** lives in `lib/theme/app_theme.dart` (`AppTheme.light/dark`, `Spacing`, `Radii`): one builder, 48 dp minimum touch targets, shared button/input/sheet/dialog shapes. Block-status colours are contrast-adjusted per brightness.
 - **Overtime question** (`overtime.dart`): the timer keeps running past the plan without interruption; when the user taps DONE with 5+ minutes of extra time, a dialog asks to keep it all or count only the planned minutes (dismiss = keep running). The answer decides the recorded time (and so stats and credit).
 - **Quick start** (Home): a second way to begin, time first and category last. Tapping it starts a free count-up timer at once (pause/resume, survives app restarts; stored in the one-row `quick_session` table, not in backups). On Stop the user taps a category and it becomes an ordinary finished block (`manual-` id, so no break is started), saved to the active day with credit. Planned blocks and quick sessions therefore end in the same thing: a `Block` row.
+- **One timer at a time** (`timer_guard.dart`): a block and a quick session never count together. Starting/resuming a quick session while a block runs asks to pause the block; starting/resuming a block while a quick session runs offers to open the session. Checked against saved state.
+- **Categories screen** (`categories_screen.dart`, button on Home; moved out of Settings): on/off, share, order, block size, notes, add, delete. Quick start's "What was this?" list has a Categories button too and reappears after managing them, so a category can be switched on without losing the session.
 - Per-event alerts (block start, block end, break end, checkpoint, commitment): on/off, default or Alarm or Silent, own tone from the phone, vibrate, repeat. In-app sounds follow the same settings. Default tones use the media route (follow headphones); Alarm style stays on the alarm stream (speaker); in-app sounds switch to media when headphones are connected.
 
 ## 4. Architecture map (`lib/`)

@@ -21,6 +21,8 @@ import '../services/database_service.dart';
 import '../services/alarm_sound.dart';
 import '../services/note_context.dart';
 import '../services/note_holder.dart';
+import '../widgets/timer_conflict_dialogs.dart';
+import 'quick_session_screen.dart';
 import '../services/overtime.dart';
 import '../models/category_note.dart';
 import 'category_notes_screen.dart';
@@ -557,6 +559,28 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     action();
   }
 
+  /// Only one timer at a time: while a quick session is counting, a block
+  /// cannot start or resume (the user is offered to open the session).
+  Future<void> _guardedStart(VoidCallback proceed) async {
+    var quickRunning = false;
+    try {
+      quickRunning =
+          (await _db.getQuickSession())?.isRunning == true;
+    } catch (_) {}
+    if (!mounted) return;
+    if (!quickRunning) {
+      proceed();
+      return;
+    }
+    if (await confirmOpenQuickSession(context) && mounted) {
+      final message = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(builder: (_) => const QuickSessionScreen()),
+      );
+      if (message != null) _showError(message);
+    }
+  }
+
   void _startCurrent() {
     final index = _currentIndex;
     if (index == -1) return;
@@ -964,7 +988,8 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
                     state: breakState,
                     now: _now,
                     alarmSilenced: _alarmSilenced,
-                    onStartNext: () => _actOn(breakState.next, _startCurrent),
+                    onStartNext: () =>
+                        _actOn(breakState.next, () => _guardedStart(_startCurrent)),
                     onStopAlarm: () {
                       setState(() => _alarmSilenced = true);
                       unawaited(_cancelBreakAlarm());
@@ -974,9 +999,11 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
                 ? _CurrentBlockPanel(
                     key: ValueKey('${currentBlock.id}-${currentBlock.status}'),
                     block: currentBlock,
-                    onStart: () => _actOn(currentBlock, _startCurrent),
+                    onStart: () =>
+                        _actOn(currentBlock, () => _guardedStart(_startCurrent)),
                     onPause: () => _actOn(currentBlock, _pauseCurrent),
-                    onResume: () => _actOn(currentBlock, _resumeCurrent),
+                    onResume: () =>
+                        _actOn(currentBlock, () => _guardedStart(_resumeCurrent)),
                     onComplete: () => _actOn(currentBlock, _completeCurrent),
                     canComplete: _canComplete(currentBlock),
                     completeHint: _unlockHint(currentBlock),
