@@ -8,6 +8,8 @@ import 'categories_screen.dart';
 import '../services/timer_guard.dart';
 import '../widgets/timer_conflict_dialogs.dart';
 import 'today_screen.dart';
+import 'block_editor_sheet.dart';
+import '../widgets/planner_clock/circular_planner.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
 import 'rewards_screen.dart';
@@ -15,7 +17,10 @@ import 'day_timeline_screen.dart';
 import 'schedule_screen.dart';
 import '../models/day_mode.dart';
 import '../models/block.dart';
+import '../models/app_settings.dart';
 import '../models/category.dart';
+import '../models/commitment.dart';
+import '../models/quick_session.dart';
 import '../services/active_day.dart';
 import '../services/database_service.dart';
 import '../services/checkpoint_gate.dart';
@@ -57,6 +62,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   HomeRoutine? _routine;
   bool _opening = false;
   bool _quickRunning = false;
+  // Extra data for the planner clock; failing to load it only empties the
+  // clock's commitments/quick arc, never the rest of Home.
+  List<Commitment> _commitments = const [];
+  QuickSession? _quick;
+  AppSettings _settings = const AppSettings();
+  String? _clockDay;
   bool _distilling = false;
 
   DateTime get _now => (widget.now ?? DateTime.now)();
@@ -167,13 +178,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final routine = await _loadRoutine(day);
       // The day can change while loading (reset time passing).
       final dayAfter = await _resolveDay();
-      var quick = false;
+      QuickSession? quick;
+      var commitments = _commitments;
+      var settings = _settings;
       try {
-        quick = await DatabaseService.instance.getQuickSession() != null;
+        quick = await DatabaseService.instance.getQuickSession();
       } catch (_) {}
+      if (widget.loadRoutine == null) {
+        try {
+          commitments = await DatabaseService.instance.getCommitments();
+          settings = await DatabaseService.instance.getSettings();
+        } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
-        _quickRunning = quick;
+        _quick = quick;
+        _commitments = commitments;
+        _settings = settings;
+        _clockDay = day;
+        _quickRunning = quick != null;
         _routine = day == dayAfter && routine?.blocks.isNotEmpty == true
             ? routine
             : null;
@@ -260,6 +283,75 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _opening = false);
     }
+  }
+
+  /// A block tapped on the clock: its timer lives in Today.
+  void _openFromClock(Block _) {
+    if (mounted) _openTodayScreen(context);
+  }
+
+  /// Corrects or deletes a finished block shown on the clock, with the same
+  /// editor and database calls Today uses.
+  Future<void> _editFromClock(Block block) async {
+    final routine = _routine;
+    if (routine == null) return;
+    final result = await showBlockEditor(
+      context,
+      block: block,
+      categories: routine.categories,
+      now: _now,
+    );
+    if (result == null || !mounted) return;
+    try {
+      final db = DatabaseService.instance;
+      switch (result) {
+        case BlockSaved(block: final updated):
+          await db.updateBlock(routine.day, updated);
+        case BlockDeleted():
+          await db.deleteBlock(block.id);
+          unawaited(
+            NotificationService.instance
+                .cancelForBlock(block.id)
+                .catchError((_) {}),
+          );
+      }
+    } catch (_) {
+      _snack('Could not save the change.');
+    }
+    if (mounted) await _checkForTodayRoutine();
+  }
+
+  Widget _buildClock(BuildContext context) {
+    final routine = _routine;
+    final day = routine?.day ?? _clockDay ?? dayKey(_now);
+    final date = DateTime.parse(day);
+    final start = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      0,
+      _settings.dayResetMinutes,
+    );
+    final size = MediaQuery.sizeOf(context);
+    final side = [size.width - 48, size.height * 0.42, 420.0].reduce(
+      (a, b) => a < b ? a : b,
+    );
+    return SizedBox(
+      height: side,
+      child: CircularPlanner(
+        windowStart: start,
+        blocks: routine?.blocks ?? const [],
+        categories: routine?.categories ?? const [],
+        commitments: _commitments,
+        quick: _quick,
+        bufferMinutes: _settings.bufferMinutes,
+        longBreakMinutes: _settings.longBreakMinutes,
+        clock: () => _now,
+        onOpenToday: _openFromClock,
+        onOpenQuick: _openQuickSession,
+        onEditBlock: _editFromClock,
+      ),
+    );
   }
 
   void _snack(String message) {
@@ -465,18 +557,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              hasActionable
-                  ? Icons.check_circle_outline
-                  : Icons.wb_sunny_outlined,
-              size: 56,
-              color: scheme.primary,
-            ),
+            _buildClock(context),
             const SizedBox(height: 16),
             Text(
               hasActionable
@@ -494,7 +580,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               style: TextStyle(color: scheme.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 20),
             if (hasActionable) ...[
               Semantics(
                 button: true,
