@@ -2,7 +2,7 @@
 
 > Current-state document. `prop.md` is the original plan and vision; **this file is the truth about what exists now.**
 > Give both to any AI assistant. Where they disagree, this file wins.
-> Last updated at: **v0.18.1** (branch `ling-3.0`; v0.14.12 = commit `964ad7f`).
+> Last updated at: **v0.18.0** (branch `ling-3.0`; v0.14.12 = commit `964ad7f`).
 
 ## 1. What it is
 Flutter/Dart, Android-only, local-first app (renamed from "Smart Routine"). At wake time it works out the day mode, splits the remaining usable time between categories by percentage, and generates blocks that are run with a timer. Unexpected events are handled by recalculating **only the future**; completed history is never rewritten.
@@ -13,6 +13,7 @@ Core principles (unchanged from `prop.md`): Never Zero Day · Past immutable / C
 - Flutter, Dart SDK `^3.13.3`, Android only.
 - Dependencies (keep it this small): `sqflite`, `path`, `flutter_local_notifications`, `timezone`. Dev: `sqflite_common_ffi`, `flutter_lints`.
 - No state-management package. Screens use `setState`; `ValueNotifier` only for theme (`ThemeController`).
+- Storage: SQLite via `sqflite`, **schema version 23** (`DatabaseService.schemaVersion`). `createSchema` and `upgradeSchema` must produce identical schemas.
 - Storage: SQLite via `sqflite`, **schema version 23** (`DatabaseService.schemaVersion`). `createSchema` and `upgradeSchema` must produce identical schemas.
 - Native Android: `MainActivity.kt` exposes the `org.amirmb.wakeflow/alarm` method channel (alarm-stream audio). Sounds live in `res/raw`.
 
