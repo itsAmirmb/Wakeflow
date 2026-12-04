@@ -1,11 +1,14 @@
 import '../../models/block.dart';
 import '../../models/category.dart';
 import '../../models/commitment.dart';
+import '../../models/plan_slot.dart';
 import '../../models/quick_session.dart';
 import '../../services/break_state.dart';
 import 'clock_geometry.dart';
 
-enum ClockItemKind { block, commitment, liveBreak, quick }
+/// [plan] is a suggestion from the time plan: drawn faintly underneath
+/// everything else.
+enum ClockItemKind { plan, block, commitment, liveBreak, quick }
 
 /// Something to show on the clock: a planned or finished block, a fixed
 /// commitment, the current break, or a running quick session.
@@ -67,7 +70,7 @@ class ClockItem {
   );
 
   String get signature =>
-      '$id|${start.millisecondsSinceEpoch}|${end.millisecondsSinceEpoch}|'
+      '$id|$title|${start.millisecondsSinceEpoch}|${end.millisecondsSinceEpoch}|'
       '${status?.name}|$colorIndex|${liveFrom?.millisecondsSinceEpoch}|'
       '$lane/$laneCount';
 }
@@ -140,16 +143,39 @@ class ClockData {
     required List<Block> blocks,
     required List<Category> categories,
     required List<Commitment> commitments,
+    List<PlanSlot> planSlots = const [],
     QuickSession? quick,
     required int bufferMinutes,
     required int longBreakMinutes,
     required DateTime now,
   }) {
     final raw = <ClockItem>[];
+    final plan = <ClockItem>[];
     final colorOf = {
       for (var i = 0; i < categories.length; i++) categories[i].id: i,
     };
     final categoryOf = {for (final c in categories) c.id: c};
+
+    for (final o in PlanSlot.occurrencesBetween(
+      planSlots,
+      window.start,
+      window.end,
+    )) {
+      final category = categoryOf[o.slot.categoryId];
+      if (category == null) continue;
+      plan.add(
+        ClockItem(
+          id: 'plan:${o.slot.id}:${o.start.millisecondsSinceEpoch}',
+          kind: ClockItemKind.plan,
+          title: category.name,
+          icon: category.icon,
+          categoryId: category.id,
+          colorIndex: colorOf[category.id] ?? -1,
+          start: o.start,
+          end: o.end,
+        ),
+      );
+    }
 
     for (final b in blocks) {
       final interval = blockInterval(b);
@@ -226,7 +252,8 @@ class ClockData {
       );
     }
 
-    final items = _assignLanes(raw);
+    // Suggestions sit underneath and never take a lane from real items.
+    final items = [...plan, ..._assignLanes(raw)];
     final arcs = <ClockArc>[];
     for (final item in items) {
       for (final span in window.split(item.start, item.end)) {

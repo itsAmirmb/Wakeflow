@@ -51,6 +51,9 @@ class BackupService {
   static const String appId = 'wakeflow';
   static const int formatVersion = 1;
 
+  /// Added after the first backups were made: absent means empty.
+  static const Set<String> _optionalTables = {'plan_slots'};
+
   static String suggestedFileName(DateTime now) {
     String two(int v) => v.toString().padLeft(2, '0');
     return 'wakeflow-backup-${now.year}-${two(now.month)}-${two(now.day)}.json';
@@ -107,7 +110,9 @@ class BackupService {
 
     final tables = <String, List<Map<String, Object?>>>{};
     for (final table in DatabaseService.backupTables) {
-      final rows = rawTables[table];
+      // Tables added by newer app versions are missing from older backups.
+      final rows =
+          rawTables[table] ?? (_optionalTables.contains(table) ? const [] : null);
       if (rows is! List) {
         throw BackupException('This backup is incomplete (missing "$table").');
       }

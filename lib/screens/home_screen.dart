@@ -20,6 +20,8 @@ import '../models/block.dart';
 import '../models/app_settings.dart';
 import '../models/category.dart';
 import '../models/commitment.dart';
+import '../models/plan_slot.dart';
+import 'time_plan_screen.dart';
 import '../models/quick_session.dart';
 import '../services/active_day.dart';
 import '../services/database_service.dart';
@@ -65,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // Extra data for the planner clock; failing to load it only empties the
   // clock's commitments/quick arc, never the rest of Home.
   List<Commitment> _commitments = const [];
+  List<PlanSlot> _planSlots = const [];
   QuickSession? _quick;
   AppSettings _settings = const AppSettings();
   String? _clockDay;
@@ -180,6 +183,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final dayAfter = await _resolveDay();
       QuickSession? quick;
       var commitments = _commitments;
+      var planSlots = _planSlots;
       var settings = _settings;
       try {
         quick = await DatabaseService.instance.getQuickSession();
@@ -189,11 +193,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           commitments = await DatabaseService.instance.getCommitments();
           settings = await DatabaseService.instance.getSettings();
         } catch (_) {}
+        try {
+          planSlots = await DatabaseService.instance.getPlanSlots();
+        } catch (_) {}
       }
       if (!mounted) return;
       setState(() {
         _quick = quick;
         _commitments = commitments;
+        _planSlots = planSlots;
         _settings = settings;
         _clockDay = day;
         _quickRunning = quick != null;
@@ -215,6 +223,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       );
     }
+  }
+
+  Future<void> _openTimePlan() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (context) => const TimePlanScreen()),
+    );
+    if (mounted) await _checkForTodayRoutine();
   }
 
   Future<void> _openCategories() async {
@@ -343,6 +359,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         blocks: routine?.blocks ?? const [],
         categories: routine?.categories ?? const [],
         commitments: _commitments,
+        planSlots: _planSlots,
+        onOpenPlan: _openTimePlan,
         quick: _quick,
         bufferMinutes: _settings.bufferMinutes,
         longBreakMinutes: _settings.longBreakMinutes,
@@ -662,6 +680,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               label: Text(
                 _quickRunning ? 'Quick session (running)' : 'Quick start',
               ),
+            ),
+            TextButton.icon(
+              onPressed: _opening ? null : _openTimePlan,
+              icon: const Icon(Icons.pie_chart_outline),
+              label: const Text('Time plan'),
             ),
             TextButton.icon(
               onPressed: _opening ? null : _openCategories,
