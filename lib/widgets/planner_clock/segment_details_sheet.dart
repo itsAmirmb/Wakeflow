@@ -11,12 +11,20 @@ class SegmentActions {
   final VoidCallback? openToday;
   final VoidCallback? openQuick;
   final VoidCallback? editTimes;
+  final VoidCallback? openPlan;
 
-  const SegmentActions({this.openToday, this.openQuick, this.editTimes});
+  const SegmentActions({
+    this.openToday,
+    this.openQuick,
+    this.editTimes,
+    this.openPlan,
+  });
 }
 
 String statusLabel(ClockItem item) {
   switch (item.kind) {
+    case ClockItemKind.plan:
+      return 'Suggested';
     case ClockItemKind.commitment:
       return 'Commitment';
     case ClockItemKind.liveBreak:
@@ -168,7 +176,8 @@ class _SegmentDetailsSheetState extends State<SegmentDetailsSheet> {
               ),
             if (a.openToday != null ||
                 a.openQuick != null ||
-                a.editTimes != null) ...[
+                a.editTimes != null ||
+                a.openPlan != null) ...[
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -195,6 +204,15 @@ class _SegmentDetailsSheetState extends State<SegmentDetailsSheet> {
                       },
                       icon: const Icon(Icons.bolt),
                       label: const Text('Open quick session'),
+                    ),
+                  if (a.openPlan != null)
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        a.openPlan!();
+                      },
+                      icon: const Icon(Icons.edit_calendar_outlined),
+                      label: const Text('Edit time plan'),
                     ),
                   if (a.editTimes != null)
                     OutlinedButton.icon(

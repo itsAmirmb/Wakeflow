@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../models/block.dart';
 import '../../models/category.dart';
 import '../../models/commitment.dart';
+import '../../models/plan_slot.dart';
 import '../../models/quick_session.dart';
 import 'clock_geometry.dart';
 import 'clock_model.dart';
@@ -21,6 +22,7 @@ class CircularPlanner extends StatefulWidget {
   final List<Block> blocks;
   final List<Category> categories;
   final List<Commitment> commitments;
+  final List<PlanSlot> planSlots;
   final QuickSession? quick;
   final int bufferMinutes;
   final int longBreakMinutes;
@@ -30,6 +32,9 @@ class CircularPlanner extends StatefulWidget {
   final void Function(Block block) onOpenToday;
   final VoidCallback onOpenQuick;
   final void Function(Block block) onEditBlock;
+
+  /// Opens the time plan screen; hides the action when null.
+  final VoidCallback? onOpenPlan;
 
   const CircularPlanner({
     super.key,
@@ -43,6 +48,8 @@ class CircularPlanner extends StatefulWidget {
     required this.onOpenToday,
     required this.onOpenQuick,
     required this.onEditBlock,
+    this.planSlots = const [],
+    this.onOpenPlan,
     this.clock = DateTime.now,
   });
 
@@ -62,6 +69,7 @@ class _CircularPlannerState extends State<CircularPlanner>
     blocks: widget.blocks,
     categories: widget.categories,
     commitments: widget.commitments,
+    planSlots: widget.planSlots,
     quick: widget.quick,
     bufferMinutes: widget.bufferMinutes,
     longBreakMinutes: widget.longBreakMinutes,
@@ -151,6 +159,7 @@ class _CircularPlannerState extends State<CircularPlanner>
         openToday: open ? () => widget.onOpenToday(block) : null,
         openQuick: item.kind == ClockItemKind.quick ? widget.onOpenQuick : null,
         editTimes: edit ? () => widget.onEditBlock(block) : null,
+        openPlan: item.kind == ClockItemKind.plan ? widget.onOpenPlan : null,
       ),
     );
     if (mounted && _selected.value == id) _selected.value = null;
@@ -171,7 +180,10 @@ class _CircularPlannerState extends State<CircularPlanner>
 
   ClockItem? _current(DateTime t) {
     for (final item in _data.items) {
-      if (item.kind == ClockItemKind.commitment) continue;
+      if (item.kind == ClockItemKind.commitment ||
+          item.kind == ClockItemKind.plan) {
+        continue;
+      }
       if (item.isLive || (!t.isBefore(item.start) && t.isBefore(item.end))) {
         return item;
       }

@@ -56,7 +56,7 @@ class ClockPalette {
   }
 
   Color colorFor(ClockItem item) => switch (item.kind) {
-    ClockItemKind.block =>
+    ClockItemKind.block || ClockItemKind.plan =>
       item.colorIndex >= 0 ? categoryColor(item.colorIndex) : fallback,
     ClockItemKind.commitment => commitment,
     ClockItemKind.liveBreak => rest,
@@ -194,6 +194,18 @@ class ClockFacePainter extends CustomPainter {
       ..color = (selected ? palette.selection : color).withValues(alpha: dim);
 
     switch (item.kind) {
+      case ClockItemKind.plan:
+        // A suggestion: much fainter than anything that really happened.
+        fill.color = color.withValues(alpha: 0.22 * dim);
+        canvas.drawPath(path, fill);
+        canvas.drawPath(
+          path,
+          line
+            ..strokeWidth = selected ? 3 : 1
+            ..color = (selected ? palette.selection : color).withValues(
+              alpha: (selected ? 1.0 : 0.5) * dim,
+            ),
+        );
       case ClockItemKind.commitment:
         fill.color = color.withValues(alpha: 0.12 * dim);
         canvas.drawPath(path, fill);

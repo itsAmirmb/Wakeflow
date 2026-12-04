@@ -9,6 +9,7 @@ import '../models/block.dart';
 import '../models/quick_session.dart';
 import '../models/category.dart';
 import '../models/commitment.dart';
+import '../models/plan_slot.dart';
 import '../models/day_mode.dart';
 import '../models/app_settings.dart';
 import '../models/category_note.dart';
@@ -39,7 +40,7 @@ class DatabaseService {
   }
 
   /// Bump with every schema change (also written into backups).
-  static const int schemaVersion = 22;
+  static const int schemaVersion = 23;
 
   /// Every table that holds user data, in a safe restore order.
   static const List<String> backupTables = [
@@ -47,6 +48,7 @@ class DatabaseService {
     'categories',
     'category_notes',
     'commitments',
+    'plan_slots',
     'day_meta',
     'blocks',
     'checkpoints',
@@ -132,6 +134,7 @@ class DatabaseService {
     await _createCreditLedgerTable(db);
     await _createCategoryNotesTable(db);
     await _createQuickSessionTable(db);
+    await _createPlanSlotsTable(db);
 
     // Seed categories on first run so the app always has something
     // to allocate time against.
@@ -311,6 +314,19 @@ class DatabaseService {
     if (oldVersion < 22) {
       await _createQuickSessionTable(db);
     }
+    // v22 -> v23: suggested time plan (category by weekday and time).
+    if (oldVersion < 23) {
+      await _createPlanSlotsTable(db);
+    }
+  }
+
+  /// Suggested time slots per category and weekday (shown on the clock only).
+  static Future<void> _createPlanSlotsTable(DatabaseExecutor db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS plan_slots (
+      id TEXT PRIMARY KEY, categoryId TEXT NOT NULL,
+      startMinutes INTEGER NOT NULL, endMinutes INTEGER NOT NULL,
+      weekdays TEXT NOT NULL DEFAULT ''
+    )''');
   }
 
   /// At most one running free timer (id is always 1). Transient, so it is not
@@ -522,6 +538,28 @@ class DatabaseService {
     await db.delete('commitments', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---------- Time plan ----------
+
+  Future<List<PlanSlot>> getPlanSlots() async {
+    final db = await database;
+    final rows = await db.query('plan_slots', orderBy: 'startMinutes ASC');
+    return rows.map(PlanSlot.fromMap).toList();
+  }
+
+  Future<void> savePlanSlot(PlanSlot slot) async {
+    final db = await database;
+    await db.insert(
+      'plan_slots',
+      slot.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deletePlanSlot(String id) async {
+    final db = await database;
+    await db.delete('plan_slots', where: 'id = ?', whereArgs: [id]);
+  }
+
   /// Enabled commitments that happen on the given routine day (yyyy-MM-dd).
   Future<List<Commitment>> getCommitmentsForDay(String day) async {
     final date = DateTime.parse(day);
@@ -535,6 +573,7 @@ class DatabaseService {
     // Notes belong to their category; removing it must not leave them behind.
     await db.transaction((txn) async {
       await txn.delete('category_notes', where: 'categoryId = ?', whereArgs: [id]);
+      await txn.delete('plan_slots', where: 'categoryId = ?', whereArgs: [id]);
       await txn.delete('categories', where: 'id = ?', whereArgs: [id]);
     });
   }
