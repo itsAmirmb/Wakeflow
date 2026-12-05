@@ -29,9 +29,17 @@ class CircularPlanner extends StatefulWidget {
 
   /// Injectable for tests.
   final DateTime Function() clock;
-  final void Function(Block block) onOpenToday;
-  final VoidCallback onOpenQuick;
-  final void Function(Block block) onEditBlock;
+  /// Each action is hidden in the details sheet when its callback is null.
+  final void Function(Block block)? onOpenToday;
+  final VoidCallback? onOpenQuick;
+  final void Function(Block block)? onEditBlock;
+
+  /// False for a day other than today: no hand, no live fill, no dimming of
+  /// the ring that is not "now".
+  final bool showNow;
+
+  /// Shown in the hub instead of the time when [showNow] is false.
+  final String? hubLabel;
 
   /// Opens the time plan screen; hides the action when null.
   final VoidCallback? onOpenPlan;
@@ -49,9 +57,11 @@ class CircularPlanner extends StatefulWidget {
     required this.quick,
     required this.bufferMinutes,
     required this.longBreakMinutes,
-    required this.onOpenToday,
-    required this.onOpenQuick,
-    required this.onEditBlock,
+    this.onOpenToday,
+    this.onOpenQuick,
+    this.onEditBlock,
+    this.showNow = true,
+    this.hubLabel,
     this.planSlots = const [],
     this.onOpenPlan,
     this.onData,
@@ -152,10 +162,12 @@ class _CircularPlannerState extends State<CircularPlanner>
     final block = _blockOf(item);
     final status = item.status;
     final open = block != null &&
+        widget.onOpenToday != null &&
         (status == BlockStatus.pending ||
             status == BlockStatus.active ||
             status == BlockStatus.paused);
     final edit = block != null &&
+        widget.onEditBlock != null &&
         (status == BlockStatus.completed || status == BlockStatus.partial);
     String? categoryName;
     for (final c in widget.categories) {
@@ -167,9 +179,9 @@ class _CircularPlannerState extends State<CircularPlanner>
       categoryName: categoryName,
       clock: widget.clock,
       actions: SegmentActions(
-        openToday: open ? () => widget.onOpenToday(block) : null,
+        openToday: open ? () => widget.onOpenToday!(block) : null,
         openQuick: item.kind == ClockItemKind.quick ? widget.onOpenQuick : null,
-        editTimes: edit ? () => widget.onEditBlock(block) : null,
+        editTimes: edit ? () => widget.onEditBlock!(block) : null,
         openPlan: item.kind == ClockItemKind.plan ? widget.onOpenPlan : null,
       ),
     );
@@ -232,27 +244,40 @@ class _CircularPlannerState extends State<CircularPlanner>
                           data: _data,
                           palette: palette,
                           selectedId: selectedId,
-                          currentRing: _data.window.markerRing(_now.value),
+                          currentRing: widget.showNow
+                              ? _data.window.markerRing(_now.value)
+                              : -1,
                           numeralStyle: numeral.copyWith(fontSize: side * 0.05),
                           onSemanticTap: _select,
                           describe: _describe,
                         ),
                       ),
                     ),
-                    RepaintBoundary(
-                      child: CustomPaint(
-                        size: size,
-                        painter: ClockHandPainter(
-                          data: _data,
-                          palette: palette,
-                          now: _now,
+                    if (widget.showNow)
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          size: size,
+                          painter: ClockHandPainter(
+                            data: _data,
+                            palette: palette,
+                            now: _now,
+                          ),
                         ),
                       ),
-                    ),
                     IgnorePointer(
                       child: SizedBox.square(
                         dimension: side * 0.34,
-                        child: _Hub(now: _now, current: _current),
+                        child: widget.showNow
+                            ? _Hub(now: _now, current: _current)
+                            : Center(
+                                child: Text(
+                                  widget.hubLabel ?? '',
+                                  textAlign: TextAlign.center,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                              ),
                       ),
                     ),
                   ],

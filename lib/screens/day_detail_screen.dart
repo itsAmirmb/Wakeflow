@@ -8,6 +8,7 @@ import '../services/database_service.dart';
 import '../services/day_label.dart';
 import '../services/stats_service.dart';
 import '../widgets/block_status_style.dart';
+import '../widgets/day_clock_card.dart';
 import '../widgets/stat_cards.dart';
 import 'block_editor_sheet.dart';
 import 'checkpoint_history_screen.dart';
@@ -177,6 +178,15 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
               style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ),
+        DayClockCard(
+          day: widget.day,
+          today: widget.today,
+          title: formatDayLabel(widget.day, today: widget.today),
+          blocks: data.blocks,
+          categories: data.categories,
+          onChanged: _reload,
+        ),
+        const SizedBox(height: 8),
         SummaryRow(
           completedMinutes: data.stats.completedMinutes,
           plannedMinutes: data.stats.plannedMinutes,

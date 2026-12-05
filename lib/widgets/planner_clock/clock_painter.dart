@@ -186,7 +186,8 @@ class ClockFacePainter extends CustomPainter {
     final start = arc.startAngle + trim;
     final sweep = math.max(arc.sweep - 2 * trim, 0.8);
     final path = _sector(l, inner, outer, start, sweep);
-    final dim = arc.ring == currentRing ? 1.0 : 0.55;
+    // A negative current ring (a day other than today) dims nothing.
+    final dim = currentRing < 0 || arc.ring == currentRing ? 1.0 : 0.55;
     final color = palette.colorFor(item);
     final selected = item.id == selectedId;
 

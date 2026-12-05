@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import '../services/day_key.dart';
+import '../services/day_label.dart';
 import '../services/stats_service.dart';
+import '../widgets/day_clock_card.dart';
 import '../services/active_day.dart';
 import '../services/database_service.dart';
 import '../widgets/empty_state.dart';
@@ -17,6 +20,7 @@ class _StatsScreenState extends State<StatsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
+  String _today = '';
   DailyStats? _daily;
   WeeklyStats? _weekly;
   bool _loading = true;
@@ -24,7 +28,7 @@ class _StatsScreenState extends State<StatsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _load();
   }
 
@@ -48,6 +52,7 @@ class _StatsScreenState extends State<StatsScreen>
     );
     if (!mounted) return;
     setState(() {
+      _today = today;
       _daily = daily;
       _weekly = weekly;
       _loading = false;
@@ -67,6 +72,7 @@ class _StatsScreenState extends State<StatsScreen>
           tabs: const [
             Tab(text: 'Today'),
             Tab(text: 'This Week'),
+            Tab(text: 'Clock'),
             Tab(text: 'History'),
           ],
         ),
@@ -76,10 +82,83 @@ class _StatsScreenState extends State<StatsScreen>
             children: [
               _DailyStatsView(stats: _daily!),
               _WeeklyStatsView(stats: _weekly!),
+              _ClockDaysView(today: _today),
               const HistoryView(),
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// The clock for any day from a week back to a week ahead, including days
+/// with nothing done (they still show the time plan and commitments).
+class _ClockDaysView extends StatefulWidget {
+  final String today;
+
+  const _ClockDaysView({required this.today});
+
+  @override
+  State<_ClockDaysView> createState() => _ClockDaysViewState();
+}
+
+class _ClockDaysViewState extends State<_ClockDaysView> {
+  static const int _range = 7;
+  int _offset = 0;
+
+  String get _day {
+    final t = DateTime.parse(widget.today);
+    return dayKey(DateTime(t.year, t.month, t.day + _offset));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final day = _day;
+    final label = formatDayLabel(day, today: widget.today);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Previous day',
+              onPressed: _offset > -_range
+                  ? () => setState(() => _offset--)
+                  : null,
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  Text(label, style: theme.textTheme.titleMedium),
+                  Text(
+                    day,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Next day',
+              onPressed: _offset < _range
+                  ? () => setState(() => _offset++)
+                  : null,
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+        if (_offset != 0)
+          Align(
+            child: TextButton(
+              onPressed: () => setState(() => _offset = 0),
+              child: const Text('Back to today'),
+            ),
+          ),
+        DayClockCard(day: day, today: widget.today, title: label),
       ],
     );
   }
