@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/commitment.dart';
 import '../services/day_key.dart';
+import '../services/week_start.dart';
 
 class CommitmentEditResult {
   final Commitment? saved;
@@ -134,11 +135,7 @@ class _CommitmentFormState extends State<_CommitmentForm> {
 
   @override
   Widget build(BuildContext context) {
-    // Start the week where the locale does (0 = Sunday ... 6 = Saturday).
-    final first = MaterialLocalizations.of(context).firstDayOfWeekIndex;
-    final weekdayOrder = [
-      for (var i = 0; i < 7; i++) (first + i) % 7 == 0 ? 7 : (first + i) % 7,
-    ];
+    final weekdayOrder = WeekStart.order(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         16,

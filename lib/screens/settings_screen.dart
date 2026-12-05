@@ -9,6 +9,7 @@ import '../services/alarm_sound.dart';
 import '../services/database_service.dart';
 import '../services/notification_service.dart';
 import '../services/theme_controller.dart';
+import '../services/week_start.dart';
 import '../widgets/commitment_editor.dart';
 import 'backup_section.dart';
 import 'schedule_screen.dart';
@@ -95,11 +96,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } catch (_) {
         if (mounted) setState(() => _settings = previous);
         ThemeController.instance.setFromStored(previous.themeMode);
+        WeekStart.setting.value = previous.weekStart;
         _showError('Could not save settings. Please try again.');
         return;
       }
       _persistedSettings = settings;
       ThemeController.instance.setFromStored(settings.themeMode);
+      WeekStart.setting.value = settings.weekStart;
       if (mounted) setState(() => _settings = settings);
       // A scheduling failure must NOT roll back the UI after a successful DB
       // write. Keep the saved setting and report the partial failure honestly.
@@ -199,12 +202,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final times =
         '${Commitment.hm(c.startMinutes)}–${Commitment.hm(c.endMinutes)}';
     if (!c.isRecurring) return '${c.date} · $times';
-    // Same week order as the editor: it follows the locale.
-    final first = MaterialLocalizations.of(context).firstDayOfWeekIndex;
+    // Same week order as the editor.
     final days = [
-      for (var i = 0; i < 7; i++)
-        if (c.weekdays.contains((first + i) % 7 == 0 ? 7 : (first + i) % 7))
-          Commitment.weekdayNames[(first + i) % 7 == 0 ? 7 : (first + i) % 7]!,
+      for (final d in WeekStart.order(context))
+        if (c.weekdays.contains(d)) Commitment.weekdayNames[d]!,
     ];
     return '${days.join(', ')} · $times';
   }
@@ -336,6 +337,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'unfinished, it carries over until you finish it or distill.',
             ),
             onTap: _pickDayReset,
+          ),
+          ListTile(
+            leading: const Icon(Icons.calendar_view_week_outlined),
+            title: const Text('Week starts on'),
+            trailing: DropdownButton<int>(
+              value: _settings.weekStart,
+              underline: const SizedBox.shrink(),
+              items: const [
+                DropdownMenuItem(value: 0, child: Text('System')),
+                DropdownMenuItem(value: 6, child: Text('Saturday')),
+                DropdownMenuItem(value: 7, child: Text('Sunday')),
+                DropdownMenuItem(value: 1, child: Text('Monday')),
+              ],
+              onChanged: (value) {
+                if (value != null && !_saving) {
+                  _saveSettings(_settings.copyWith(weekStart: value));
+                }
+              },
+            ),
           ),
           _SectionHeader(
             'Fixed commitments',

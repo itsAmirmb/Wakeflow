@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/commitment.dart';
-
-/// Row order of the week: Saturday first (DateTime.weekday values).
-const List<int> kScheduleWeekdays = [6, 7, 1, 2, 3, 4, 5];
+import '../services/week_start.dart';
 
 /// Display-only weekly timetable of fixed commitments: one row per day, a
 /// shared hour axis across, and each commitment drawn at its real time.
@@ -53,7 +51,7 @@ class WeeklyScheduleView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final offset = (weekOf.weekday - DateTime.saturday) % 7;
+    final offset = (weekOf.weekday - WeekStart.firstWeekday(context)) % 7;
     final weekStart = DateTime(weekOf.year, weekOf.month, weekOf.day - offset);
 
     final days = <_DayData>[];

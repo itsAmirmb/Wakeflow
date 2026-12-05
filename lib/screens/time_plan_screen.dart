@@ -6,6 +6,7 @@ import '../models/category.dart';
 import '../models/commitment.dart';
 import '../models/plan_slot.dart';
 import '../services/database_service.dart';
+import '../services/week_start.dart';
 import '../widgets/category_timeline_bar.dart';
 import '../widgets/plan_slot_editor.dart';
 
@@ -53,25 +54,31 @@ class _TimePlanScreenState extends State<TimePlanScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _edit(PlanSlot? existing) async {
+  Future<void> _edit(PlanEntry? existing) async {
     if (_categories.isEmpty) {
       _snack('Add a category first.');
       return;
     }
-    final result = await showPlanSlotEditor(
+    final oldIds = {for (final s in existing?.slots ?? <PlanSlot>[]) s.id};
+    final result = await showPlanEntryEditor(
       context,
       categories: _categories,
-      others: _slots ?? const [],
+      others: [
+        for (final s in _slots ?? <PlanSlot>[])
+          if (!oldIds.contains(s.id)) s,
+      ],
       existing: existing,
       presetWeekday: _weekday,
     );
     if (result == null || !mounted) return;
     try {
       final db = DatabaseService.instance;
-      if (result.deleted && existing != null) {
-        await db.deletePlanSlot(existing.id);
-      } else if (result.saved != null) {
-        await db.savePlanSlot(result.saved!);
+      final saved = result.deleted ? <PlanSlot>[] : result.saved ?? const [];
+      for (final id in oldIds) {
+        if (!saved.any((s) => s.id == id)) await db.deletePlanSlot(id);
+      }
+      for (final slot in saved) {
+        await db.savePlanSlot(slot);
       }
     } catch (_) {
       _snack('Could not save the change.');
@@ -79,9 +86,11 @@ class _TimePlanScreenState extends State<TimePlanScreen> {
     await _load();
   }
 
-  String _range(PlanSlot s) =>
+  String _ranges(PlanEntry e) => [
+    for (final s in e.slots)
       '${Commitment.hm(s.startMinutes)}–${Commitment.hm(s.endMinutes)}'
-      '${s.endsNextDay ? ' (+1)' : ''}';
+          '${s.endsNextDay ? ' (+1)' : ''}',
+  ].join('  ·  ');
 
   String _length(int minutes) {
     final h = minutes ~/ 60;
@@ -93,17 +102,14 @@ class _TimePlanScreenState extends State<TimePlanScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final first = MaterialLocalizations.of(context).firstDayOfWeekIndex;
-    final weekdayOrder = [
-      for (var i = 0; i < 7; i++) (first + i) % 7 == 0 ? 7 : (first + i) % 7,
-    ];
+    final weekdayOrder = WeekStart.order(context);
     final slots = _slots;
     final today = [
       if (slots != null)
-        for (final s in slots)
-          if (s.weekdays.contains(_weekday)) s,
-    ]..sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
-    final total = today.fold<int>(0, (sum, s) => sum + s.durationMinutes);
+        for (final e in PlanEntry.group(slots))
+          if (e.weekdays.contains(_weekday)) e,
+    ];
+    final total = today.fold<int>(0, (sum, e) => sum + e.totalMinutes);
 
     Widget body;
     if (_failed) {
@@ -180,7 +186,7 @@ class _TimePlanScreenState extends State<TimePlanScreen> {
     );
   }
 
-  Widget _tile(PlanSlot s) {
+  Widget _tile(PlanEntry s) {
     final index = _categories.indexWhere((c) => c.id == s.categoryId);
     final category = index == -1 ? null : _categories[index];
     return Card(
@@ -192,7 +198,8 @@ class _TimePlanScreenState extends State<TimePlanScreen> {
           child: Text(category?.icon ?? '?'),
         ),
         title: Text(category?.name ?? 'Removed category'),
-        subtitle: Text('${_range(s)} · ${_length(s.durationMinutes)}'),
+        subtitle: Text('${_ranges(s)}\n${_length(s.totalMinutes)}'),
+        isThreeLine: true,
         trailing: const Icon(Icons.chevron_right),
         onTap: () => _edit(s),
       ),

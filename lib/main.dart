@@ -7,6 +7,7 @@ import 'screens/home_screen.dart';
 import 'services/notification_service.dart';
 import 'services/database_service.dart';
 import 'services/theme_controller.dart';
+import 'services/week_start.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -28,6 +29,7 @@ Future<void> _loadSettingsAndApply() async {
   }
 
   ThemeController.instance.setFromStored(settings.themeMode);
+  WeekStart.setting.value = settings.weekStart;
   try {
     await NotificationService.instance.requestPermissions();
   } catch (error) {

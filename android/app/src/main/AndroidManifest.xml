@@ -37,6 +37,16 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
+        <!-- Home-screen widget: the two-ring day clock. -->
+        <receiver android:name=".ClockWidgetProvider" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_widget_info" />
+        </receiver>
+
         <!-- flutter_local_notifications: re-delivers exact-time alarms and
              re-schedules notifications after the device reboots (otherwise
              Android clears all scheduled alarms on restart). -->

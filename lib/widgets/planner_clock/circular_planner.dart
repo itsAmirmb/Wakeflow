@@ -36,6 +36,10 @@ class CircularPlanner extends StatefulWidget {
   /// Opens the time plan screen; hides the action when null.
   final VoidCallback? onOpenPlan;
 
+  /// Called with the first data and every time it changes (for the
+  /// home-screen widget).
+  final void Function(ClockData data)? onData;
+
   const CircularPlanner({
     super.key,
     required this.windowStart,
@@ -50,6 +54,7 @@ class CircularPlanner extends StatefulWidget {
     required this.onEditBlock,
     this.planSlots = const [],
     this.onOpenPlan,
+    this.onData,
     this.clock = DateTime.now,
   });
 
@@ -80,6 +85,9 @@ class _CircularPlannerState extends State<CircularPlanner>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => widget.onData?.call(_data),
+    );
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
@@ -107,7 +115,10 @@ class _CircularPlannerState extends State<CircularPlanner>
   void _refresh() {
     _now.value = widget.clock();
     final next = _build();
-    if (next != _data) setState(() => _data = next);
+    if (next != _data) {
+      setState(() => _data = next);
+      widget.onData?.call(next);
+    }
   }
 
   @override

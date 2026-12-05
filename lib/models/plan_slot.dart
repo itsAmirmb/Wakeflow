@@ -1,6 +1,48 @@
 /// One occurrence of a [PlanSlot] on a given calendar day.
 typedef PlanOccurrence = ({PlanSlot slot, DateTime start, DateTime end});
 
+/// All the time ranges the user gave one category on the same weekdays. Slots
+/// are stored one per range; slots with the same category and weekdays are
+/// shown and edited together as one entry.
+class PlanEntry {
+  final String categoryId;
+  final Set<int> weekdays;
+
+  /// Sorted by start time.
+  final List<PlanSlot> slots;
+
+  const PlanEntry({
+    required this.categoryId,
+    required this.weekdays,
+    required this.slots,
+  });
+
+  int get totalMinutes => slots.fold(0, (sum, s) => sum + s.durationMinutes);
+
+  static String _key(PlanSlot s) =>
+      '${s.categoryId}|${(s.weekdays.toList()..sort()).join(',')}';
+
+  /// Groups slots into entries, ordered by their earliest start.
+  static List<PlanEntry> group(Iterable<PlanSlot> slots) {
+    final byKey = <String, List<PlanSlot>>{};
+    for (final s in slots) {
+      byKey.putIfAbsent(_key(s), () => []).add(s);
+    }
+    final entries = [
+      for (final list in byKey.values)
+        PlanEntry(
+          categoryId: list.first.categoryId,
+          weekdays: list.first.weekdays,
+          slots: [...list]
+            ..sort((a, b) => a.startMinutes.compareTo(b.startMinutes)),
+        ),
+    ]..sort((a, b) => a.slots.first.startMinutes.compareTo(
+        b.slots.first.startMinutes,
+      ));
+    return entries;
+  }
+}
+
 /// A suggestion for how to spend part of the day: "on these weekdays, from
 /// this time to that time, work on this category". It is only a hint shown on
 /// the clock; it never creates blocks or changes the routine.

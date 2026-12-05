@@ -40,6 +40,9 @@ class AppSettings {
   /// Minutes after midnight at which a new day starts (default 04:00).
   final int dayResetMinutes;
 
+  /// First day of the week: 0 = follow the phone, else a DateTime.weekday.
+  final int weekStart;
+
   /// Per-event alert styles; events not listed use [AlertStyle.defaultFor].
   final Map<AlertEvent, AlertStyle> alerts;
 
@@ -59,6 +62,7 @@ class AppSettings {
     this.distillKeepMode = DistillKeepMode.minutes,
     this.distillKeepValue = 5,
     this.dayResetMinutes = 240,
+    this.weekStart = 0,
     this.alerts = const {},
   });
 
@@ -91,6 +95,7 @@ class AppSettings {
     DistillKeepMode? distillKeepMode,
     int? distillKeepValue,
     int? dayResetMinutes,
+    int? weekStart,
     Map<AlertEvent, AlertStyle>? alerts,
   }) {
     return AppSettings(
@@ -116,6 +121,7 @@ class AppSettings {
       distillKeepMode: distillKeepMode ?? this.distillKeepMode,
       distillKeepValue: distillKeepValue ?? this.distillKeepValue,
       dayResetMinutes: dayResetMinutes ?? this.dayResetMinutes,
+      weekStart: weekStart ?? this.weekStart,
       alerts: alerts ?? this.alerts,
     );
   }
@@ -173,6 +179,7 @@ class AppSettings {
       'distillKeepMode': distillKeepMode.name,
       'distillKeepValue': distillKeepValue,
       'dayResetMinutes': dayResetMinutes,
+      'weekStart': weekStart,
       'alerts': jsonEncode({
         for (final e in alerts.entries) e.key.name: e.value.toJson(),
       }),
@@ -209,6 +216,9 @@ class AppSettings {
       ),
       distillKeepValue: map['distillKeepValue'] as int? ?? 5,
       dayResetMinutes: ((map['dayResetMinutes'] as int?) ?? 240).clamp(0, 1439),
+      weekStart: const [0, 1, 6, 7].contains(map['weekStart'])
+          ? map['weekStart'] as int
+          : 0,
       alerts: _parseAlerts(map['alerts']),
     );
   }

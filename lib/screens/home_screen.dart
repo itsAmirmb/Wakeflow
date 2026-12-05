@@ -22,8 +22,7 @@ import '../models/category.dart';
 import '../models/commitment.dart';
 import '../models/plan_slot.dart';
 import 'time_plan_screen.dart';
-import '../models/plan_slot.dart';
-import 'time_plan_screen.dart';
+import '../services/clock_widget_service.dart';
 import '../models/quick_session.dart';
 import '../services/active_day.dart';
 import '../services/database_service.dart';
@@ -240,14 +239,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) await _checkForTodayRoutine();
   }
 
-  Future<void> _openTimePlan() async {
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(builder: (context) => const TimePlanScreen()),
-    );
-    if (mounted) await _checkForTodayRoutine();
-  }
-
   Future<void> _openCategories() async {
     await Navigator.push<void>(
       context,
@@ -378,8 +369,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         commitments: _commitments,
         planSlots: _planSlots,
         onOpenPlan: _openTimePlan,
-        planSlots: _planSlots,
-        onOpenPlan: _openTimePlan,
+        onData: widget.loadRoutine == null
+            ? (data) => ClockWidgetService.instance.push(data)
+            : null,
         quick: _quick,
         bufferMinutes: _settings.bufferMinutes,
         longBreakMinutes: _settings.longBreakMinutes,
@@ -699,11 +691,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               label: Text(
                 _quickRunning ? 'Quick session (running)' : 'Quick start',
               ),
-            ),
-            TextButton.icon(
-              onPressed: _opening ? null : _openTimePlan,
-              icon: const Icon(Icons.pie_chart_outline),
-              label: const Text('Time plan'),
             ),
             TextButton.icon(
               onPressed: _opening ? null : _openTimePlan,

@@ -55,10 +55,12 @@ class ClockPalette {
     );
   }
 
+  Color _category(ClockItem item) =>
+      item.colorIndex >= 0 ? categoryColor(item.colorIndex) : fallback;
+
   Color colorFor(ClockItem item) => switch (item.kind) {
-    ClockItemKind.block || ClockItemKind.plan =>
-    ClockItemKind.block || ClockItemKind.plan =>
-      item.colorIndex >= 0 ? categoryColor(item.colorIndex) : fallback,
+    ClockItemKind.block => _category(item),
+    ClockItemKind.plan => _category(item),
     ClockItemKind.commitment => commitment,
     ClockItemKind.liveBreak => rest,
     ClockItemKind.quick => quick,

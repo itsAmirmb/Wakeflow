@@ -3,30 +3,34 @@ import 'package:flutter/material.dart';
 import '../models/category.dart';
 import '../models/commitment.dart';
 import '../models/plan_slot.dart';
+import '../services/week_start.dart';
 import 'category_timeline_bar.dart';
 
-class PlanSlotEditResult {
-  final PlanSlot? saved;
+/// What the editor returns: the full new set of slots for the entry, or a
+/// request to delete the whole entry.
+class PlanEntryEditResult {
+  final List<PlanSlot>? saved;
   final bool deleted;
 
-  const PlanSlotEditResult({this.saved, this.deleted = false});
+  const PlanEntryEditResult({this.saved, this.deleted = false});
 }
 
-/// Bottom sheet to add, edit or delete a time-plan slot. [others] are the
-/// other slots, used to refuse two suggestions that overlap.
-Future<PlanSlotEditResult?> showPlanSlotEditor(
+/// Bottom sheet to add, edit or delete a time-plan entry: one category on
+/// some weekdays, with one or more time ranges. [others] are all slots that
+/// are not part of this entry, used to refuse overlaps.
+Future<PlanEntryEditResult?> showPlanEntryEditor(
   BuildContext context, {
   required List<Category> categories,
   required List<PlanSlot> others,
-  PlanSlot? existing,
+  PlanEntry? existing,
   int presetWeekday = 1,
 }) {
-  return showModalBottomSheet<PlanSlotEditResult>(
+  return showModalBottomSheet<PlanEntryEditResult>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => _PlanSlotForm(
+    builder: (_) => _PlanEntryForm(
       categories: categories,
       others: others,
       existing: existing,
@@ -35,13 +39,19 @@ Future<PlanSlotEditResult?> showPlanSlotEditor(
   );
 }
 
-class _PlanSlotForm extends StatefulWidget {
+class _Range {
+  int start;
+  int end;
+  _Range(this.start, this.end);
+}
+
+class _PlanEntryForm extends StatefulWidget {
   final List<Category> categories;
   final List<PlanSlot> others;
-  final PlanSlot? existing;
+  final PlanEntry? existing;
   final int presetWeekday;
 
-  const _PlanSlotForm({
+  const _PlanEntryForm({
     required this.categories,
     required this.others,
     required this.existing,
@@ -49,28 +59,33 @@ class _PlanSlotForm extends StatefulWidget {
   });
 
   @override
-  State<_PlanSlotForm> createState() => _PlanSlotFormState();
+  State<_PlanEntryForm> createState() => _PlanEntryFormState();
 }
 
-class _PlanSlotFormState extends State<_PlanSlotForm> {
+class _PlanEntryFormState extends State<_PlanEntryForm> {
   String? _categoryId;
-  late int _start;
-  late int _end;
+  late List<_Range> _ranges;
   late Set<int> _weekdays;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    final s = widget.existing;
-    _categoryId = s?.categoryId;
-    _start = s?.startMinutes ?? 9 * 60;
-    _end = s?.endMinutes ?? 11 * 60;
-    _weekdays = s != null ? {...s.weekdays} : {widget.presetWeekday};
+    final e = widget.existing;
+    _categoryId = e?.categoryId;
+    _ranges = e == null
+        ? [_Range(9 * 60, 11 * 60)]
+        : [for (final s in e.slots) _Range(s.startMinutes, s.endMinutes)];
+    _weekdays = e != null ? {...e.weekdays} : {widget.presetWeekday};
   }
 
-  Future<void> _pickTime({required bool start}) async {
-    final value = start ? _start : _end;
+  int _length(_Range r) {
+    final d = r.end - r.start;
+    return d <= 0 ? d + 24 * 60 : d;
+  }
+
+  Future<void> _pickTime(_Range range, {required bool start}) async {
+    final value = start ? range.start : range.end;
     final picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: value ~/ 60, minute: value % 60),
@@ -81,54 +96,78 @@ class _PlanSlotFormState extends State<_PlanSlotForm> {
       final minutes = picked.hour * 60 + picked.minute;
       if (start) {
         // Keep the length when the start moves.
-        final length = PlanSlot(
-          id: '',
-          categoryId: '',
-          startMinutes: _start,
-          endMinutes: _end,
-        ).durationMinutes;
-        _start = minutes;
-        _end = (minutes + (length == 0 ? 60 : length)) % (24 * 60);
+        final length = range.start == range.end ? 60 : _length(range);
+        range.start = minutes;
+        range.end = (minutes + length) % (24 * 60);
       } else {
-        _end = minutes;
+        range.end = minutes;
       }
     });
   }
 
+  void _addRange() {
+    setState(() {
+      _error = null;
+      final last = _ranges.isEmpty ? null : _ranges.last;
+      final start = last == null ? 9 * 60 : last.end;
+      _ranges.add(_Range(start, (start + 60) % (24 * 60)));
+    });
+  }
+
+  PlanSlot _slotFor(_Range r, String id) => PlanSlot(
+    id: id,
+    categoryId: _categoryId ?? '',
+    startMinutes: r.start,
+    endMinutes: r.end,
+    weekdays: _weekdays,
+  );
+
   void _submit() {
+    final existing = widget.existing;
+    final slots = [
+      for (var i = 0; i < _ranges.length; i++)
+        _slotFor(
+          _ranges[i],
+          i < (existing?.slots.length ?? 0)
+              ? existing!.slots[i].id
+              : 'plan_${DateTime.now().microsecondsSinceEpoch}_$i',
+        ),
+    ];
     String? error;
-    final id =
-        widget.existing?.id ?? 'plan_${DateTime.now().microsecondsSinceEpoch}';
-    final slot = PlanSlot(
-      id: id,
-      categoryId: _categoryId ?? '',
-      startMinutes: _start,
-      endMinutes: _end,
-      weekdays: _weekdays,
-    );
     if (_categoryId == null) {
       error = 'Pick a category';
-    } else if (_start == _end) {
-      error = 'The start and the end must differ';
     } else if (_weekdays.isEmpty) {
       error = 'Pick at least one weekday';
-    } else if (widget.others.any((o) => o.id != id && o.overlaps(slot))) {
-      error = 'This overlaps another slot on the same day';
+    } else if (slots.isEmpty) {
+      error = 'Add at least one time range';
+    } else if (slots.any((s) => s.startMinutes == s.endMinutes)) {
+      error = 'A range\'s start and end must differ';
+    } else if (_overlapsWithin(slots)) {
+      error = 'Two of these ranges overlap';
+    } else if (slots.any((s) => widget.others.any((o) => o.overlaps(s)))) {
+      error = 'A range overlaps another slot on the same day';
     }
     if (error != null) {
       setState(() => _error = error);
       return;
     }
-    Navigator.pop(context, PlanSlotEditResult(saved: slot));
+    slots.sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
+    Navigator.pop(context, PlanEntryEditResult(saved: slots));
+  }
+
+  bool _overlapsWithin(List<PlanSlot> slots) {
+    for (var i = 0; i < slots.length; i++) {
+      for (var j = i + 1; j < slots.length; j++) {
+        if (slots[i].overlaps(slots[j])) return true;
+      }
+    }
+    return false;
   }
 
   @override
   Widget build(BuildContext context) {
-    final first = MaterialLocalizations.of(context).firstDayOfWeekIndex;
-    final weekdayOrder = [
-      for (var i = 0; i < 7; i++) (first + i) % 7 == 0 ? 7 : (first + i) % 7,
-    ];
-    final nextDay = _end <= _start;
+    final theme = Theme.of(context);
+    final weekdayOrder = WeekStart.order(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -142,8 +181,8 @@ class _PlanSlotFormState extends State<_PlanSlotForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              widget.existing == null ? 'New time slot' : 'Edit time slot',
-              style: Theme.of(context).textTheme.titleLarge,
+              widget.existing == null ? 'New time plan' : 'Edit time plan',
+              style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -168,28 +207,51 @@ class _PlanSlotFormState extends State<_PlanSlotForm> {
               ],
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pickTime(start: true),
-                    icon: const Icon(Icons.schedule),
-                    label: Text('From ${Commitment.hm(_start)}'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pickTime(start: false),
-                    icon: const Icon(Icons.schedule),
-                    label: Text(
-                      'To ${Commitment.hm(_end)}${nextDay ? ' (+1)' : ''}',
+            for (var i = 0; i < _ranges.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _pickTime(_ranges[i], start: true),
+                        icon: const Icon(Icons.schedule),
+                        label: Text('From ${Commitment.hm(_ranges[i].start)}'),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _pickTime(_ranges[i], start: false),
+                        icon: const Icon(Icons.schedule),
+                        label: Text(
+                          'To ${Commitment.hm(_ranges[i].end)}'
+                          '${_ranges[i].end <= _ranges[i].start ? ' (+1)' : ''}',
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove this range',
+                      onPressed: _ranges.length > 1
+                          ? () => setState(() {
+                              _ranges.removeAt(i);
+                              _error = null;
+                            })
+                          : null,
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
                 ),
-              ],
+              ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: _addRange,
+                icon: const Icon(Icons.add),
+                label: const Text('Add another time range'),
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 4),
             Wrap(
               spacing: 8,
               children: [
@@ -209,7 +271,7 @@ class _PlanSlotFormState extends State<_PlanSlotForm> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
                   _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  style: TextStyle(color: theme.colorScheme.error),
                 ),
               ),
             const SizedBox(height: 16),
@@ -219,12 +281,12 @@ class _PlanSlotFormState extends State<_PlanSlotForm> {
                   TextButton.icon(
                     onPressed: () => Navigator.pop(
                       context,
-                      const PlanSlotEditResult(deleted: true),
+                      const PlanEntryEditResult(deleted: true),
                     ),
                     icon: const Icon(Icons.delete_outline),
                     label: const Text('Delete'),
                     style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.error,
+                      foregroundColor: theme.colorScheme.error,
                     ),
                   ),
                 const Spacer(),

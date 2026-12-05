@@ -42,6 +42,22 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.amirmb.wakeflow/widget")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "update" -> {
+                        val json = call.argument<String>("json")
+                        if (json == null) {
+                            result.error("bad_args", "json is required", null)
+                        } else {
+                            ClockWidgetProvider.saveSnapshot(this, json)
+                            ClockWidgetProvider.refreshAll(this)
+                            result.success(null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.amirmb.wakeflow/files")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

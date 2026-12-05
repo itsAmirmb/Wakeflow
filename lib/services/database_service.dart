@@ -40,7 +40,7 @@ class DatabaseService {
   }
 
   /// Bump with every schema change (also written into backups).
-  static const int schemaVersion = 23;
+  static const int schemaVersion = 24;
 
   /// Every table that holds user data, in a safe restore order.
   static const List<String> backupTables = [
@@ -318,6 +318,15 @@ class DatabaseService {
     if (oldVersion < 23) {
       await _createPlanSlotsTable(db);
     }
+    // v23 -> v24: the first day of the week (0 = follow the phone).
+    if (oldVersion < 24) {
+      await ensureColumn(
+        db,
+        'settings',
+        'weekStart',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+    }
   }
 
   /// Suggested time slots per category and weekday (shown on the clock only).
@@ -472,6 +481,7 @@ class DatabaseService {
         distillKeepMode TEXT NOT NULL DEFAULT 'minutes',
         distillKeepValue INTEGER NOT NULL DEFAULT 5,
         dayResetMinutes INTEGER NOT NULL DEFAULT 240,
+        weekStart INTEGER NOT NULL DEFAULT 0,
         alerts TEXT NOT NULL DEFAULT '{}'
       )
     ''');
